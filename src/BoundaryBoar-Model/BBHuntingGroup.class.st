@@ -139,7 +139,7 @@ BBHuntingGroup >> keepHunts: aNumber [
 	hunts := self hunts.
 	hunts size > aNumber ifTrue: [
 			((hunts sorted: [ :a :b | a boarsKilled <= b boarsKilled ]) first:
-				 hunts size - aNumber) do: [ :each | each delete ] ].
+				 hunts size - aNumber) do: [ :each | each die ] ].
 	hunts size < aNumber ifTrue: [
 			(self bestPlotsToHunt: aNumber - hunts size) do: [ :each |
 				self organizeHuntOn: each ] ]
@@ -181,7 +181,7 @@ BBHuntingGroup >> organizeHuntsIn: aYear [
 	| huntable |
 	huntable := self huntablePlots.
 	(self hunts reject: [ :each | huntable includes: each cell ]) do: [
-		:each | each delete ].
+		:each | each die ].
 	self moveLeastSuccessfulHunts.
 	self keepHunts: (self targetHuntsIn: aYear among: huntable size)
 ]

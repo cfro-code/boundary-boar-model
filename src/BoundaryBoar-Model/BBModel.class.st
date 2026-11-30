@@ -910,7 +910,7 @@ BBModel >> removeOneYearRegulations [
 	"Stands, traps and the hunts of the State services last one year. Hunting groups keep their hunts"
 
 	((self allEntitiesOfClass: BBRegulation) select: [ :each |
-		 each lastsOneYear ]) do: [ :each | each delete ]
+		 each lastsOneYear ]) do: [ :each | each die ]
 ]
 
 { #category : 'hunting' }
