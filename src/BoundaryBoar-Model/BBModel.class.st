@@ -101,10 +101,10 @@ BBModel >> addFeature: aFeatureClass towards: aDirection of: aPlot nodes: someNo
 BBModel >> applyCityPolicies [
 	"Cities whose residents complain choose a policy. Inter-municipal bodies may ban hunting or have their cities follow each other. Then waste and feeding follow the policies"
 
-	(self allEntitiesOfClass: BBCity) do: [ :each | each decidePolicy ].
-	(self allEntitiesOfClass: BBAdministrativeEntity) do: [ :each |
+	self askInOrder: BBCity toDo: [ :each | each decidePolicy ].
+	self askInOrder: BBAdministrativeEntity toDo: [ :each |
 		each applyPolicies ].
-	(self allEntitiesOfClass: BBCity) do: [ :each |
+	self askInOrder: BBCity toDo: [ :each |
 		each applyFoodPolicies ]
 ]
 
@@ -113,20 +113,22 @@ BBModel >> applyScenariosIn: aYear [
 	"In 2018, Montpellier bans hunting on its territory, as in the original model. On a map without Montpellier, nothing happens"
 
 	aYear = 2018 ifTrue: [
-			((self allEntitiesOfClass: BBCity) select: [ :each |
-				 each name = 'MONTPELLIER' ]) do: [ :each | each banHunting ] ]
+			self
+				askInOrder: BBCity
+				satisfying: [ :each | each name = 'MONTPELLIER' ]
+				toDo: #banHunting ]
 ]
 
 { #category : 'farming' }
 BBModel >> assessDamage [
 
-	(self allEntitiesOfClass: BBFarmer) do: [ :each | each assessDamage ]
+	self askInOrder: BBFarmer toDo: [ :each | each assessDamage ]
 ]
 
 { #category : 'towns' }
 BBModel >> assessSatisfaction [
 
-	(self allEntitiesOfClass: BBAssociation) do: [ :each |
+	self askInOrder: BBAssociation toDo: [ :each |
 		each assessSatisfaction ]
 ]
 
@@ -563,9 +565,9 @@ BBModel >> ddtm [
 BBModel >> disperseBoars: aBlock [
 	"Move the boars that aBlock answers for each plot, all at once: every plot decides how many leave from the numbers before anyone moves"
 
-	self cells do: [ :each | each resetDispersal ].
-	self cells do: [ :each | each sendDispersers: (aBlock value: each) ].
-	self cells do: [ :each | each settleDispersers ]
+	self askInOrder: self cells toDo: [ :each | each resetDispersal ].
+	self askInOrder: self cells toDo: [ :each | each sendDispersers: (aBlock value: each) ].
+	self askInOrder: self cells toDo: [ :each | each settleDispersers ]
 ]
 
 { #category : 'boars' }
@@ -621,7 +623,7 @@ BBModel >> federationBudget [
 { #category : 'boars' }
 BBModel >> growBoars [
 
-	self cells do: [ :each | each grow ]
+	self askInOrder: self cells toDo: [ :each | each grow ]
 ]
 
 { #category : 'hunting' }
@@ -629,7 +631,7 @@ BBModel >> huntBoars [
 	"Driven hunts kill their share of the boars of their plot, from the numbers before the hunts. Then stands, then traps, kill their share of what is left"
 
 	self huntBoarsWith: BBDrivenHunt.
-	(self allEntitiesOfClass: BBHuntingUnit) do: [ :each |
+	self askInOrder: BBHuntingUnit toDo: [ :each |
 		each recordBag ].
 	self huntBoarsWith: BBStand.
 	self huntBoarsWith: BBTrapping
@@ -638,8 +640,8 @@ BBModel >> huntBoars [
 { #category : 'hunting' }
 BBModel >> huntBoarsWith: aRegulationClass [
 
-	(self allEntitiesOfClass: aRegulationClass) do: [ :each | each hunt ].
-	self cells do: [ :each |
+	self askInOrder: aRegulationClass toDo: [ :each | each hunt ].
+	self askInOrder: self cells toDo: [ :each |
 		each loseBoarsKilledBy: (each occupantsOfClass: aRegulationClass) ]
 ]
 
@@ -696,7 +698,7 @@ BBModel >> initWithPlotTable: somePlotRows coverTable: someCoverRows [
 { #category : 'boars' }
 BBModel >> killBoarsOnRoads [
 
-	self cells do: [ :each | each killBoarsBesideRoads ]
+	self askInOrder: self cells toDo: [ :each | each killBoarsBesideRoads ]
 ]
 
 { #category : 'private' }
@@ -786,7 +788,7 @@ BBModel >> nodeAt: aCorner of: aPlot in: someNodes [
 { #category : 'hunting' }
 BBModel >> organizeHuntsIn: aYear [
 
-	(self allEntitiesOfClass: BBHuntingGroup) do: [ :each |
+	self askInOrder: BBHuntingGroup toDo: [ :each |
 		each organizeHuntsIn: aYear ]
 ]
 
@@ -896,10 +898,10 @@ BBModel >> protectCrops [
 
 	| farmers |
 	farmers := self allEntitiesOfClass: BBFarmer.
-	farmers do: [ :each | each removeTemporaryFences ].
+	self askInOrder: farmers toDo: #removeTemporaryFences.
 	self huntingFederation grantTemporaryFencesTo:
 		(farmers select: [ :each | each needsTemporaryFences ]).
-	farmers do: [ :each |
+	self askInOrder: farmers toDo: [ :each |
 			each considerPermanentFences.
 			each considerStand.
 			each considerAskingTheDDTM ]
@@ -909,21 +911,20 @@ BBModel >> protectCrops [
 BBModel >> removeOneYearRegulations [
 	"Stands, traps and the hunts of the State services last one year. Hunting groups keep their hunts"
 
-	((self allEntitiesOfClass: BBRegulation) select: [ :each |
-		 each lastsOneYear ]) do: [ :each | each die ]
+	self askInOrder: BBRegulation satisfying: #lastsOneYear toDo: #die
 ]
 
 { #category : 'hunting' }
 BBModel >> requestInterventions [
 
-	(self allEntitiesOfClass: BBCity) do: [ :each |
+	self askInOrder: BBCity toDo: [ :each |
 		each requestInterventions ]
 ]
 
 { #category : 'boars' }
 BBModel >> resetRoadCollisions [
 
-	(self allEntitiesOfClass: BBRoad) do: [ :each | each resetCollisions ]
+	self askInOrder: BBRoad toDo: [ :each | each resetCollisions ]
 ]
 
 { #category : 'boars' }
@@ -944,7 +945,9 @@ BBModel >> step [
 	self resetRoadCollisions.
 	self updateAcorns.
 	self applyScenariosIn: self year.
-	self cells do: [ :each | each changeLandCoverIn: self year ].
+	self
+		askInOrder: self cells
+		toDo: [ :each | each changeLandCoverIn: self year ].
 	self growBoars.
 	self disperseBoarsByDensity.
 	self assessSatisfaction.
