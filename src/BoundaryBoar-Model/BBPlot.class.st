@@ -545,7 +545,7 @@ BBPlot >> createArc: aChar direction: aDirection [
 	((neighbour arcs at: (self class oppositeOf: aDirection))
 		 includesKey: arcClass arcType) ifTrue: [ ^ self ].
 	corners := self class edgeCorners at: aDirection.
-	arc := cormasModel
+	arc := self
 		       newEntity: arcClass
 		       from:
 		       (self nodeOfType: arcClass nodeType atPosition: corners first)
@@ -962,7 +962,7 @@ BBPlot >> nodeOfType: aNodeClass atPosition: aPosition [
 	"The node of this class at one of my corners: mine, or that of a neighbour that shares the corner, or else a new one on me"
 
 	^ (self getNeighbourNode: aNodeClass atPosition: aPosition) ifNil: [
-			  (cormasModel newEntity: aNodeClass locatedAt: self)
+			  (self newEntity: aNodeClass locatedAt: self)
 				  position: aPosition;
 				  yourself ]
 ]

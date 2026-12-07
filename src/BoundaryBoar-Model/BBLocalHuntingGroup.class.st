@@ -91,7 +91,7 @@ BBLocalHuntingGroup >> addDrivens: numberToAdd [
 
 	numberToAdd <= 0 ifTrue: [ ^ self ].
 	(self bestAvailableHuntingPlots: numberToAdd) do: [ :plot |
-			(cormasModel newEntity: BBDriven locatedAt: plot)
+			(self newEntity: BBDriven locatedAt: plot)
 				initializeDispersionPressure;
 				initializeLethality;
 				organizer: self ]

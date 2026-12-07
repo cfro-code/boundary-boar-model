@@ -106,13 +106,13 @@ BBDDTM >> organizeAdministrativeHunt [
 BBDDTM >> sendAdministrativeInterventionTo: aPlot for: anOrganizer [
 	"Place on aPlot the intervention it calls for, which I organise and which kills this year, and mark the plot"
 
-	(cormasModel
+	(self
 		 newEntity: aPlot recommendedAdministrativeInterventionClass
 		 locatedAt: aPlot)
 		initializeLethality;
 		initializeDispersionPressure;
 		organizer: self.
-	cormasModel newEntity: BBDDTMRegulation locatedAt: aPlot.
+	self newEntity: BBDDTMRegulation locatedAt: aPlot.
 	(anOrganizer isKindOf: BBCity) ifTrue: [
 		aPlot nbDDTMInterventionCity: aPlot nbDDTMInterventionCity + 1 ]
 ]
