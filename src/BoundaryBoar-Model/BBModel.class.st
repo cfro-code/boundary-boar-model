@@ -820,6 +820,9 @@ BBModel >> perspectiveOnPlots: anAspectSelector [
 		  hide: BBNeighborhoodAsso;
 		  hide: BBRegulation;
 		  hide: BBDDTMRegulation;
+		  hide: BBCityTerritory;
+		  hide: BBHuntingUnit;
+		  hide: BBAdministrativeTerritory;
 		  yourself
 ]
 

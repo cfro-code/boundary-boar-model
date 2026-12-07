@@ -310,6 +310,20 @@ BBLandscapeTest >> testPlotTable [
 ]
 
 { #category : 'tests' }
+BBLandscapeTest >> testPlotsHaveNoBorderInAnyAspect [
+
+	| aspects |
+	aspects := (BBPlot methods select: [ :method |
+		            method hasPragmaNamed: #aspect ]) collect: #selector.
+	model plots do: [ :plot |
+			aspects do: [ :aspect |
+					| look |
+					look := BBPlot lookClass new.
+					plot perform: aspect with: look.
+					self assert: look borderThickness equals: 0 ] ]
+]
+
+{ #category : 'tests' }
 BBLandscapeTest >> testPlotsKnowTheirTerritories [
 
 	| plot |

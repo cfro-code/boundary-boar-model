@@ -244,8 +244,7 @@ BBPlot >> aspectACover: look [
 	"The main land cover"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
-	look color: (self class coverColors at: currentMainCover)
+	self aspectDefault: look
 ]
 
 { #category : 'aspects' }
@@ -253,7 +252,8 @@ BBPlot >> aspectBVegetCover: look [
 	"The share of forest and open land"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	look
 		colorShadeOf: self forestColor
 		forValue:
@@ -268,7 +268,8 @@ BBPlot >> aspectCForestCover: look [
 	"The share of forest"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	look
 		colorShadeOf: self forestColor
 		forValue: (cover currentCover at: #Forest)
@@ -281,7 +282,8 @@ BBPlot >> aspectDAgriCover: look [
 	"The share of farmland"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	look
 		colorShadeOf: (Color fromHexString: 'E6A600')
 		forValue: (cover currentCover at: #Agri)
@@ -294,7 +296,8 @@ BBPlot >> aspectDPopBoar: look [
 	"The boars, from 0 to 35"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	look
 		colorShadeOf: self boarColor
 		forValue: self popBoarSize
@@ -307,7 +310,8 @@ BBPlot >> aspectDPopBoarCity: look [
 	"The boars in the towns of the plot, from 0 to 5, and grey where towns can hold no boar"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	popBoar maxUrbanBoars = 0 ifTrue: [
 		^ look color: Color veryLightGray ].
 	look
@@ -319,9 +323,12 @@ BBPlot >> aspectDPopBoarCity: look [
 
 { #category : 'aspects' }
 BBPlot >> aspectDefault: look [
+	"The look shared by all my aspects: no border, so that the map shows no grid lines, invisible when I am not part of the landscape, and else the colour of my main land cover"
 
 	<aspect>
-	self aspectACover: look
+	look borderThickness: 0.
+	isRemoved ifTrue: [ ^ look beInvisible ].
+	look color: (self class coverColors at: currentMainCover)
 ]
 
 { #category : 'aspects' }
@@ -330,7 +337,8 @@ BBPlot >> aspectEPopBoarSizeChange: look [
 
 	<aspect>
 	| change |
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	change := popBoar boars - popBoar previousSize.
 	change >= 0
 		ifTrue: [
@@ -354,7 +362,8 @@ BBPlot >> aspectFSaturation: look [
 	"How full of boars the plot is, from white when empty to red when full, and grey where boars cannot live"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	self isSuitableForBoar ifFalse: [ ^ look color: Color veryLightGray ].
 	look
 		colorBetween: Color white
@@ -369,7 +378,8 @@ BBPlot >> aspectGWasteCity: look [
 	"The access of boars to waste, in towns"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	self isTown ifFalse: [ ^ look color: Color veryLightGray ].
 	look
 		colorShadeOf: Color orange
@@ -383,7 +393,8 @@ BBPlot >> aspectHFeedingCity: look [
 	"The feeding of boars by residents, in towns"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	self isTown ifFalse: [ ^ look color: Color veryLightGray ].
 	look
 		colorShadeOf: Color red
@@ -397,7 +408,8 @@ BBPlot >> aspectIVegetCityScore: look [
 	"The urban vegetation, in towns"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	self isTown ifFalse: [ ^ look color: Color veryLightGray ].
 	look
 		colorShadeOf: self forestColor
@@ -411,7 +423,8 @@ BBPlot >> aspectJBrushcutting: look [
 	"The brush-cutting campaigns on the plot, from 0 to 5"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	look
 		colorShadeOf: self forestColor
 		forValue: cover nbOfBrushcutting
@@ -424,7 +437,8 @@ BBPlot >> aspectKFeedingPolicy: look [
 	"The feeding policy of the city"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	look
 		colorShadeOf: Color red
 		forValue: cityTerritory manager feedingPolicy
@@ -437,7 +451,8 @@ BBPlot >> aspectLWastePolicy: look [
 	"The waste policy of the city"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	look
 		colorShadeOf: Color orange
 		forValue: cityTerritory manager wastePolicy
@@ -450,7 +465,8 @@ BBPlot >> aspectMNbDDTMInterventionCity: look [
 	"The interventions of the State services asked by the city, from 0 to 5"
 
 	<aspect>
-	isRemoved ifTrue: [ ^ look beInvisible ].
+	self aspectDefault: look.
+	isRemoved ifTrue: [ ^ self ].
 	look
 		colorShadeOf: Color blue
 		forValue: nbDDTMInterventionCity
