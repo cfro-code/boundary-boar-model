@@ -1,50 +1,84 @@
 "
-I am the territory of a municipality, named after it in the plot table, such as 'MONTPELLIER'. My `city` manages me. My probe `urbanBoars` measures the boars of my town itself. See `BBTerritory`.
+I am the territory of a municipality: contiguous plots with the same city name.
+
+## Responsibility:
+
+- Group the plots of a municipality.
+- Know my name, and the name and territory of my inter-municipal body.
+- Know my manager, the `BBCity` that governs me.
+
+## Collaborators:
+
+- `BBPlot`: my components; each knows me as its `cityTerritory`.
+- `BBCity`: my manager.
+- `BBAdministrativeTerritory`: the inter-municipal territory I belong to.
+
+## Public API and Key Messages
+
+- `name`, `administrativeName`, `administrativeTerritory`, `manager`, `components`.
+- Created by `BBModel>>createCityTerritories`. A city name whose plots do not touch gives several territories.
+
+## Internal Representation
+
+- `name`, `administrativeName`: Strings from the plot table.
 "
 Class {
 	#name : 'BBCityTerritory',
-	#superclass : 'BBTerritory',
+	#superclass : 'CMSpatialEntityAggregate',
 	#instVars : [
-		'city'
+		'manager',
+		'name',
+		'administrativeName',
+		'administrativeTerritory'
 	],
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
 
-{ #category : 'charts' }
-BBCityTerritory >> chartUrbanBoars [
-	"How many of my boars live in the town itself?"
+{ #category : 'accessing' }
+BBCityTerritory >> administrativeName [
 
-	<chart>
-	^ CMChart new
-		  title: 'Boars of the town';
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #boars;
-				   label: 'All boars';
-				   yourself);
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #urbanBoars;
-				   label: 'Urban boars';
-				   yourself);
-		  yourself
+	^ administrativeName
 ]
 
 { #category : 'accessing' }
-BBCityTerritory >> city [
-	"Answer the municipality that manages me"
+BBCityTerritory >> administrativeName: aString [
 
-	^ city
+	administrativeName := aString
 ]
 
 { #category : 'accessing' }
-BBCityTerritory >> city: aCity [
+BBCityTerritory >> administrativeTerritory [
 
-	city := aCity
+	^ administrativeTerritory
 ]
 
-{ #category : 'probes' }
-BBCityTerritory >> urbanBoars [
+{ #category : 'accessing' }
+BBCityTerritory >> administrativeTerritory: anAdministrativeTerritory [
 
-	<probe>
-	^ self components sum: [ :each | each urbanBoars ]
+	administrativeTerritory := anAdministrativeTerritory
+]
+
+{ #category : 'accessing' }
+BBCityTerritory >> manager [
+
+	^ manager
+]
+
+{ #category : 'accessing' }
+BBCityTerritory >> manager: aCity [
+
+	manager := aCity
+]
+
+{ #category : 'accessing' }
+BBCityTerritory >> name [
+
+	^ name
+]
+
+{ #category : 'accessing' }
+BBCityTerritory >> name: aString [
+
+	name := aString
 ]

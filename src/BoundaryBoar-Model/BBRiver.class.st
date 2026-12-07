@@ -1,9 +1,32 @@
 "
-I am a river on the edge between two plots. Boars swim across me, and plots beside me attract dispersing boars more, by my class parameter `attractivityRate`. See `BBLinearFeature`.
+I am a river on the edge between two plots. Boars cross me freely, and I make the plots along me more attractive to dispersing boars.
+
+## Responsibility:
+
+- Let every boar through (my `permeability` is 1).
+- Raise the attractivity of the plots of my edge by my `attractivityRate`.
+- Be found by the plots of my edge under `#River`.
+
+## Collaborators:
+
+- `BBPlot`: multiplies its attractivity by 1 + my `attractivityRate`.
+- `BBRiverNode`: my ends.
+
+## Public API and Key Messages
+
+- `attractivityRate`.
+- Class-side parameters `permeability` (1) and `attractivityRate` (1).
+
+## Internal Representation
+
+- `attractivityRate`: a Float set from my class-side parameter.
 "
 Class {
 	#name : 'BBRiver',
-	#superclass : 'BBLinearFeature',
+	#superclass : 'BBArc',
+	#instVars : [
+		'attractivityRate'
+	],
 	#classInstVars : [
 		'attractivityRate'
 	],
@@ -12,8 +35,14 @@ Class {
 }
 
 { #category : 'accessing' }
+BBRiver class >> arcType [
+
+	^ #River
+]
+
+{ #category : 'accessing' }
 BBRiver class >> attractivityRate [
-	"How much more attractive a plot on a river is to dispersing boars"
+	"How much a river on one of its edges raises the attractivity of a plot"
 
 	<parameterFloatMin: 0 max: 5 default: 1>
 	^ attractivityRate
@@ -26,36 +55,28 @@ BBRiver class >> attractivityRate: aNumber [
 ]
 
 { #category : 'accessing' }
-BBRiver class >> crossingOrder [
+BBRiver class >> nodeType [
 
-	^ 3
+	^ BBRiverNode
 ]
 
 { #category : 'accessing' }
-BBRiver class >> letter [
+BBRiver class >> permeability [
+	"The share of dispersing boars that cross a river"
 
-	^ $W
+	<parameterFloatMin: 0 max: 1 default: 1>
+	^ permeability
 ]
 
-{ #category : 'aspects' }
-BBRiver >> aspectDefault: look [
-
-	<aspect>
-	super aspectDefault: look.
-	look
-		color: (Color fromHexString: '1F77FF');
-		thickness: 0.09
-]
-
-{ #category : 'accessing' }
+{ #category : 'as yet unclassified' }
 BBRiver >> attractivityRate [
 
-	^ self class attractivityRate
+	^ attractivityRate
 ]
 
-{ #category : 'crossing' }
-BBRiver >> permeability [
-	"Boars swim across rivers"
+{ #category : 'as yet unclassified' }
+BBRiver >> initializePermeability [
 
-	^ 1
+	super initializePermeability.
+	attractivityRate := self class attractivityRate
 ]

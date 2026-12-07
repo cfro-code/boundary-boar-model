@@ -1,330 +1,412 @@
 "
-I am a municipality, which manages a city territory. When the residents of my neighbourhood associations complain, from 2019, I choose each year the policy that keeps the most boars out of town next year, net of its cost: cut access to household waste, cut the feeding of boars by residents, or brush-cut the most vegetated town plots. I also decide whether hunting is allowed on my territory.
+I am a municipality. From 2019 I apply my policies on waste and on the feeding of boars, I can brush-cut the urban vegetation, and I pass the requests of my residents' associations to the State services.
 
 ## Responsibility:
 
-- Manage my `BBCityTerritory`.
-- Allow or ban hunting on my territory.
-- Choose and apply my policies against boars, by quarters, each costing more than the last.
+- Know my policy levels on waste and feeding (0, 0.25, 0.5, 0.75 or 1), my brush-cutting campaigns, and whether hunting is allowed on my territory.
+- Apply my policies to the plots of my territory, and ask the DDTM to intervene on the plots whose association perceives too many boars.
+- When cities are autonomous, choose the policy that most lowers the projected number of urban boars, net of its cost.
 
 ## Collaborators:
 
-- `BBCityTerritory`: my territory, which knows me.
-- `BBPlot` asks me whether hunting is allowed on it.
+- `BBCityTerritory`: the territory I manage, and its `BBPlot`s.
+- `BBNeighborhoodAsso`: the associations on my plots.
+- `BBDDTM`: receives my requests.
+- `BBAdministrativeEntity`: may forbid hunting and coordinate my policies with those of the other cities of its territory.
 
 ## Public API and Key Messages
 
-- `name` answers the name of my territory, such as 'MONTPELLIER'.
-- `isHuntingAllowed` and `banHunting`.
-- `requestInterventions` asks the State services to intervene on my town plots overrun by boars, above a threshold that is a parameter of my class.
-- `decidePolicy` makes my yearly choice, and `applyFoodPolicies` sets waste and feeding on my plots.
-- `wastePolicy`, `feedingPolicy` and `brushcuttingCampaigns` answer what I have done.
-- The weight of costs and the brush-cutting settings are parameters of my class.
+- `decidePolicy`, `applyWastePolicy`, `applyFeedingPolicy`, `applyBrushcuttingPolicy:`, `requestHuntDDTM`.
+- `projectedUrbanPopulationFor:` with `#none`, `#waste`, `#feeding` or `#brushcutting`.
+- Class-side parameters `costWeight` (0.05) and `brushcuttingIntensity` (0.1).
 
 ```
-(model cellAt: 9 at: 12) city banHunting.
+city := (model @@ BBCity) detect: [ :each | each managedTerritory name = 'MONTPELLIER' ].
+city projectedUrbanPopulationFor: #waste.
 ```
+
+## Internal Representation
+
+- `ddtm`: the State services, set by the model.
+- Class side: `policyCosts`, the cost of each policy level.
 "
 Class {
 	#name : 'BBCity',
 	#superclass : 'CMAgent',
 	#instVars : [
-		'territory',
-		'isHuntingAllowed',
+		'managedTerritory',
 		'wastePolicy',
 		'feedingPolicy',
-		'brushcuttingCampaigns'
+		'huntingAllowed',
+		'nbBrushcuttingCampaigns',
+		'ddtm'
 	],
 	#classInstVars : [
-		'policyCostWeight',
-		'brushcuttingCut',
-		'brushcuttingThreshold',
-		'brushcuttingShare',
-		'interventionThreshold'
+		'policyCosts',
+		'costWeight',
+		'brushcuttingIntensity'
 	],
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
 
 { #category : 'parameters' }
-BBCity class >> brushcuttingCut [
-	"The share of urban tree cover that one brush-cutting campaign turns into grass"
+BBCity class >> brushcuttingIntensity [
+	"How much a brush-cutting campaign lowers the urban vegetation of a plot"
+
+	<parameterFloatMin: 0 max: 1 default: 0.1>
+	^ brushcuttingIntensity
+]
+
+{ #category : 'parameters' }
+BBCity class >> brushcuttingIntensity: aNumber [
+
+	brushcuttingIntensity := aNumber
+]
+
+{ #category : 'parameters' }
+BBCity class >> costWeight [
+	"The weight of the cost of a policy against the urban boars it removes"
 
 	<parameterFloatMin: 0 max: 1 default: 0.05>
-	^ brushcuttingCut
+	^ costWeight
 ]
 
 { #category : 'parameters' }
-BBCity class >> brushcuttingCut: aNumber [
+BBCity class >> costWeight: aNumber [
 
-	brushcuttingCut := aNumber
+	costWeight := aNumber
 ]
 
-{ #category : 'parameters' }
-BBCity class >> brushcuttingShare [
-	"The share of the town plots needing brush-cutting that a campaign covers, the most vegetated first"
+{ #category : 'class initialization' }
+BBCity class >> initialize [
 
-	<parameterFloatMin: 0 max: 1 default: 0.2>
-	^ brushcuttingShare
+	self initializePolicyCosts
 ]
 
-{ #category : 'parameters' }
-BBCity class >> brushcuttingShare: aNumber [
+{ #category : 'class initialization' }
+BBCity class >> initializePolicyCosts [
 
-	brushcuttingShare := aNumber
+	policyCosts := Dictionary new.
+	policyCosts at: 0.25 put: 1.
+	policyCosts at: 0.5 put: 2.
+	policyCosts at: 0.75 put: 4.
+	policyCosts at: 1.0 put: 8
 ]
 
-{ #category : 'parameters' }
-BBCity class >> brushcuttingThreshold [
-	"The urban vegetation score above which a town plot needs brush-cutting"
-
-	<parameterFloatMin: 0 max: 1 default: 0.5>
-	^ brushcuttingThreshold
-]
-
-{ #category : 'parameters' }
-BBCity class >> brushcuttingThreshold: aNumber [
-
-	brushcuttingThreshold := aNumber
-]
-
-{ #category : 'parameters' }
-BBCity class >> interventionThreshold [
-	"How full of boars a town plot must be for its city to ask the State services to intervene"
-
-	<parameterFloatMin: 0 max: 1 default: 0.9>
-	^ interventionThreshold
-]
-
-{ #category : 'parameters' }
-BBCity class >> interventionThreshold: aNumber [
-
-	interventionThreshold := aNumber
-]
-
-{ #category : 'parameters' }
-BBCity class >> policyCostWeight [
-	"How much the cost of a policy counts against the boars it keeps out of town"
-
-	<parameterFloatMin: 0 max: 1 default: 0.05>
-	^ policyCostWeight
-]
-
-{ #category : 'parameters' }
-BBCity class >> policyCostWeight: aNumber [
-
-	policyCostWeight := aNumber
-]
-
-{ #category : 'parameters' }
+{ #category : 'class initialization' }
 BBCity class >> policyCosts [
-	"The cost of reaching each level of a waste or feeding policy"
 
-	^ {
-		  (0.25 -> 1).
-		  (0.5 -> 2).
-		  (0.75 -> 4).
-		  (1 -> 8) } asDictionary
+	^ policyCosts
 ]
 
-{ #category : 'policies' }
-BBCity >> adopt: aPolicy toBrushcut: somePlots [
+{ #category : 'control' }
+BBCity >> applyBrushcuttingPolicy: somePlots [
+	"Lower the urban vegetation of somePlots by brushcuttingIntensity, down to 0 at most"
 
-	aPolicy = #waste ifTrue: [ ^ self raiseWastePolicy ].
-	aPolicy = #feeding ifTrue: [ ^ self raiseFeedingPolicy ].
-	brushcuttingCampaigns := brushcuttingCampaigns + 1.
-	somePlots do: [ :each |
-		each landCover brushCutBy: self class brushcuttingCut ]
+	somePlots do: [ :p |
+			| veget |
+			veget := p cover vegetIndex.
+			veget > 0 ifTrue: [
+					p cover vegetIndex:
+						veget - (self class brushcuttingIntensity min: veget).
+					p cover brushcuttingYear: self currentTimeStep.
+					p cover nbOfBrushcutting: p cover nbOfBrushcutting + 1 ] ]
 ]
 
-{ #category : 'policies' }
-BBCity >> applyFoodPolicies [
+{ #category : 'control' }
+BBCity >> applyFeedingPolicy [
 
-	self plots do: [ :each |
-			each
-				limitWasteBy: wastePolicy;
-				limitFeedingBy: feedingPolicy ]
+	managedTerritory components do: [ :p |
+		p feedingIntensity: p initFeedingIntensity * (1 - feedingPolicy) ]
 ]
 
-{ #category : 'hunting' }
-BBCity >> banHunting [
-	"Forbid hunting on my territory, for good"
+{ #category : 'control' }
+BBCity >> applyWastePolicy [
 
-	isHuntingAllowed := false
+	managedTerritory components do: [ :p |
+		p wasteAccessibility: p initWasteAccessibility * (1 - wastePolicy) ]
 ]
 
-{ #category : 'policies' }
-BBCity >> brushcuttingCampaigns [
+{ #category : 'accessing' }
+BBCity >> associations [
+	"The neighbourhood associations of my territory"
 
-	^ brushcuttingCampaigns
+	^ managedTerritory components
+		  collect: [ :p | p association ]
+		  thenReject: [ :each | each isNil ]
 ]
 
-{ #category : 'policies' }
-BBCity >> changeOf: aPolicy toBrushcut: somePlots [
-	"Answer a block that changes a plot as aPolicy would"
+{ #category : 'control' }
+BBCity >> brushcuttingCost [
+	"The mean over the priority plots of the cost of the level of vegetation already cut, interpolated between the levels of policyCosts: a first campaign is free"
 
-	aPolicy = #waste ifTrue: [
-		^ [ :plot | plot limitWasteBy: (wastePolicy + 0.25 min: 1) ] ].
-	aPolicy = #feeding ifTrue: [
-		^ [ :plot | plot limitFeedingBy: (feedingPolicy + 0.25 min: 1) ] ].
-	^ [ :plot |
-		  (somePlots includes: plot) ifTrue: [
-			  plot landCover brushCutBy: self class brushcuttingCut ] ]
+	| priorityPlots totalCost |
+	priorityPlots := self priorityPlotsForBrushcutting.
+	priorityPlots isEmpty ifTrue: [ ^ 0 ].
+	totalCost := 0.
+	priorityPlots do: [ :p |
+			| initialVeget |
+			initialVeget := p cover initVegetIndex.
+			initialVeget > 0 ifTrue: [
+					| reduction cost |
+					reduction := (initialVeget - p cover vegetIndex / initialVeget
+						              max: 0) min: 1.
+					reduction = 0
+						ifTrue: [ cost := 0 ]
+						ifFalse: [
+								| lowerLevel upperLevel lowerCost upperCost |
+								lowerLevel := (reduction * 4) floor / 4.0.
+								upperLevel := (lowerLevel + 0.25 min: 1) asFloat.
+								lowerCost := lowerLevel = 0
+									             ifTrue: [ 0 ]
+									             ifFalse: [
+									             self class policyCosts at: lowerLevel ].
+								upperCost := self class policyCosts at: upperLevel.
+								cost := lowerCost
+								        +
+								        (reduction - lowerLevel / 0.25
+								         * (upperCost - lowerCost)) ].
+					totalCost := totalCost + cost ] ].
+	^ totalCost / priorityPlots size
 ]
 
-{ #category : 'policies' }
-BBCity >> costOf: aPolicy [
+{ #category : 'accessing' }
+BBCity >> ddtm [
 
-	aPolicy = #waste ifTrue: [
-		^ self class policyCosts at: (wastePolicy + 0.25 min: 1) ].
-	aPolicy = #feeding ifTrue: [
-		^ self class policyCosts at: (feedingPolicy + 0.25 min: 1) ].
-	^ 0
+	^ ddtm
 ]
 
-{ #category : 'policies' }
+{ #category : 'accessing' }
+BBCity >> ddtm: aDDTM [
+
+	ddtm := aDDTM
+]
+
+{ #category : 'control' }
 BBCity >> decidePolicy [
-	"When residents complain, choose the policy that keeps the most boars out of town next year, net of its cost: cut waste, cut feeding, or brush-cut the most vegetated town plots. Do nothing if no policy does better than nothing"
+	"If residents of an association are dissatisfied because they perceive too many boars, take the one policy that most lowers the projected urban boars of next year, net of its cost, if it lowers them at all"
 
-	| policies toBrushcut baseline best bestScore |
-	self hasDissatisfiedResidents ifFalse: [ ^ self ].
-	toBrushcut := self plotsToBrushcut.
-	policies := OrderedCollection new.
-	wastePolicy < 1 ifTrue: [ policies add: #waste ].
-	feedingPolicy < 1 ifTrue: [ policies add: #feeding ].
-	toBrushcut isEmpty ifFalse: [ policies add: #brushcutting ].
-	baseline := self projectedUrbanBoarsAfter: [ :plot |  ].
-	best := nil.
+	| scenarios baseline bestScenario bestScore |
+	(self associations anySatisfy: [ :a |
+			 a satisfaction < BBNeighborhoodAsso dissatisfactionThreshold and: [
+				 a perceivedSaturation > a preferredSaturation ] ]) ifFalse: [
+		^ self ].
+	scenarios := OrderedCollection new.
+	wastePolicy < 1 ifTrue: [ scenarios add: #waste ].
+	feedingPolicy < 1 ifTrue: [ scenarios add: #feeding ].
+	self priorityPlotsForBrushcutting isEmpty ifFalse: [
+		scenarios add: #brushcutting ].
+	scenarios isEmpty ifTrue: [ ^ self ].
+	baseline := self projectedUrbanPopulationFor: #none.
+	bestScenario := #none.
 	bestScore := 0.
-	policies do: [ :each |
+	scenarios do: [ :scenario |
 			| score |
-			score := baseline - (self projectedUrbanBoarsAfter:
-				          (self changeOf: each toBrushcut: toBrushcut))
-			         - (self class policyCostWeight * (self costOf: each)).
+			score := self policyScoreFor: scenario baseline: baseline.
 			score > bestScore ifTrue: [
-					best := each.
-					bestScore := score ] ].
-	best ifNotNil: [ self adopt: best toBrushcut: toBrushcut ]
+					bestScore := score.
+					bestScenario := scenario ] ].
+	bestScenario = #waste ifTrue: [ self implementWastePolicy ].
+	bestScenario = #feeding ifTrue: [ self implementFeedingPolicy ].
+	bestScenario = #brushcutting ifTrue: [
+		self implementBrushcuttingPolicy ]
 ]
 
-{ #category : 'policies' }
+{ #category : 'accessing' }
 BBCity >> feedingPolicy [
-	"Answer how much I have cut the feeding of boars by residents, from 0 to 1 by quarters"
 
 	^ feedingPolicy
 ]
 
-{ #category : 'policies' }
-BBCity >> hasDissatisfiedResidents [
+{ #category : 'accessing' }
+BBCity >> feedingPolicy: aNumber [
 
-	^ self plots anySatisfy: [ :plot |
-		  plot associations anySatisfy: [ :each | each isDissatisfied ] ]
+	feedingPolicy := aNumber
+]
+
+{ #category : 'accessing' }
+BBCity >> huntingAllowed [
+
+	^ huntingAllowed
+]
+
+{ #category : 'accessing' }
+BBCity >> huntingAllowed: aBoolean [
+
+	huntingAllowed := aBoolean
+]
+
+{ #category : 'control' }
+BBCity >> implementBrushcuttingPolicy [
+
+	nbBrushcuttingCampaigns := nbBrushcuttingCampaigns + 1.
+	self applyBrushcuttingPolicy: self priorityPlotsForBrushcutting
+]
+
+{ #category : 'control' }
+BBCity >> implementFeedingPolicy [
+
+	feedingPolicy := feedingPolicy + 0.25
+]
+
+{ #category : 'control' }
+BBCity >> implementWastePolicy [
+
+	wastePolicy := wastePolicy + 0.25
 ]
 
 { #category : 'initialization' }
 BBCity >> initialize [
 
 	super initialize.
-	isHuntingAllowed := true.
 	wastePolicy := 0.
 	feedingPolicy := 0.
-	brushcuttingCampaigns := 0
+	huntingAllowed := true.
+	nbBrushcuttingCampaigns := 0
 ]
 
 { #category : 'accessing' }
-BBCity >> isHuntingAllowed [
+BBCity >> managedTerritory [
 
-	^ isHuntingAllowed
+	^ managedTerritory
 ]
 
 { #category : 'accessing' }
-BBCity >> name [
+BBCity >> managedTerritory: aCityTerritory [
 
-	^ territory name
-]
-
-{ #category : 'policies' }
-BBCity >> plots [
-
-	^ territory components
-]
-
-{ #category : 'policies' }
-BBCity >> plotsToBrushcut [
-	"Answer the town plots where vegetation helps boars most, a share of those above the threshold, at least one if there are any"
-
-	| candidates |
-	candidates := (self plots select: [ :each |
-			               each urbanFraction > 0.3 and: [
-				               each landCover urbanVegetationScore
-				               > self class brushcuttingThreshold ] ]) sorted: [
-		              :a
-		              :b |
-		              a landCover urbanVegetationScore
-		              >= b landCover urbanVegetationScore ].
-	candidates isEmpty ifTrue: [ ^ candidates ].
-	^ candidates first:
-		  ((candidates size * self class brushcuttingShare) ceiling max: 1)
-]
-
-{ #category : 'policies' }
-BBCity >> projectedUrbanBoarsAfter: aChangeBlock [
-
-	^ self plots
-		  inject: 0
-		  into: [ :sum :each |
-		  sum + (each projectedUrbanBoarsAfter: aChangeBlock) ]
-]
-
-{ #category : 'policies' }
-BBCity >> raiseFeedingPolicy [
-
-	feedingPolicy := feedingPolicy + 0.25 min: 1
-]
-
-{ #category : 'policies' }
-BBCity >> raiseFeedingPolicyTo: aLevel [
-
-	feedingPolicy := feedingPolicy max: aLevel
-]
-
-{ #category : 'policies' }
-BBCity >> raiseWastePolicy [
-
-	wastePolicy := wastePolicy + 0.25 min: 1
-]
-
-{ #category : 'policies' }
-BBCity >> raiseWastePolicyTo: aLevel [
-
-	wastePolicy := wastePolicy max: aLevel
-]
-
-{ #category : 'policies' }
-BBCity >> requestInterventions [
-	"Ask the State services to intervene on each town plot whose association finds it overrun by boars"
-
-	self plots do: [ :plot |
-			plot associations do: [ :each |
-					each perceivedSaturation > self class interventionThreshold
-						ifTrue: [ self cormasModel ddtm requestInterventionOn: plot ] ] ]
+	managedTerritory := aCityTerritory
 ]
 
 { #category : 'accessing' }
-BBCity >> territory [
+BBCity >> nbBrushcuttingCampaigns [
 
-	^ territory
+	^ nbBrushcuttingCampaigns
 ]
 
 { #category : 'accessing' }
-BBCity >> territory: aCityTerritory [
+BBCity >> nbBrushcuttingCampaigns: anInteger [
 
-	territory := aCityTerritory
+	nbBrushcuttingCampaigns := anInteger
 ]
 
-{ #category : 'policies' }
+{ #category : 'control' }
+BBCity >> nextPolicyCostFor: aScenario [
+
+	| currentLevel |
+	aScenario = #brushcutting ifTrue: [ ^ self brushcuttingCost ].
+	currentLevel := aScenario = #waste
+		                ifTrue: [ wastePolicy ]
+		                ifFalse: [ feedingPolicy ].
+	^ self class policyCosts at: (currentLevel + 0.25 min: 1) asFloat
+]
+
+{ #category : 'control' }
+BBCity >> overridesFor: aPlot scenario: aScenario [
+	"The values that aScenario would change on aPlot"
+
+	| overrides |
+	overrides := Dictionary new.
+	aScenario = #waste ifTrue: [
+			overrides
+				at: #wasteAccessibility
+				put:
+				aPlot initWasteAccessibility * (1 - (wastePolicy + 0.25 min: 1)) ].
+	aScenario = #feeding ifTrue: [
+			overrides
+				at: #feedingIntensity
+				put:
+				aPlot initFeedingIntensity * (1 - (feedingPolicy + 0.25 min: 1)) ].
+	aScenario = #brushcutting ifTrue: [
+			(self priorityPlotsForBrushcutting includes: aPlot) ifTrue: [
+					| veget |
+					veget := aPlot cover vegetIndex.
+					veget > 0 ifTrue: [
+							overrides
+								at: #vegetIndex
+								put: veget - (self class brushcuttingIntensity min: veget) ] ] ].
+	^ overrides
+]
+
+{ #category : 'control' }
+BBCity >> policyScoreFor: aScenario baseline: baseline [
+	"The urban boars a scenario removes, minus its weighted cost"
+
+	^ baseline - (self projectedUrbanPopulationFor: aScenario)
+	  - (self class costWeight * (self nextPolicyCostFor: aScenario))
+]
+
+{ #category : 'control' }
+BBCity >> priorityPlotsForBrushcutting [
+	"The fifth of my built plots with urban vegetation that have the most, at least one"
+
+	| candidatePlots sortedPlots |
+	candidatePlots := managedTerritory components select: [ :plot |
+		                  plot urbanRate > 0.3 and: [
+			                  plot cover vegetIndex > 0 ] ].
+	candidatePlots isEmpty ifTrue: [ ^ #(  ) ].
+	sortedPlots := candidatePlots asSortedCollection: [ :a :b |
+		               a cover vegetIndex >= b cover vegetIndex ].
+	^ sortedPlots first: ((sortedPlots size * 0.2) ceiling max: 1)
+]
+
+{ #category : 'control' }
+BBCity >> projectedPopulationFor: aPlot scenario: aScenario [
+	"The boars of aPlot next year by growth alone, with the r and K that aScenario would give"
+
+	| overrides r K N |
+	overrides := self overridesFor: aPlot scenario: aScenario.
+	r := aPlot cover growthPotentialWithOverrides: overrides.
+	K := aPlot cover carryingCapacityWithOverrides: overrides.
+	N := aPlot popBoar boars.
+	K <= 0 ifTrue: [ ^ N ].
+	^ N + (r * N * (1 - (N / K raisedTo: BBPopBoar thetaDensityDep)))
+]
+
+{ #category : 'control' }
+BBCity >> projectedUrbanBoarsFor: aPlot scenario: aScenario [
+
+	| overrides population habitatQuality urbanK |
+	(aPlot cover currentCover at: #City ifAbsent: [ 0 ]) <= 0 ifTrue: [
+		^ 0 ].
+	overrides := self overridesFor: aPlot scenario: aScenario.
+	population := self projectedPopulationFor: aPlot scenario: aScenario.
+	habitatQuality := aPlot cover habitatQualityWithOverrides: overrides.
+	habitatQuality <= 0 ifTrue: [ ^ 0 ].
+	urbanK := aPlot cover
+		          valueFor: #K
+		          base:
+		          (aPlot cover relativeKFor: #City overrides: overrides)
+		          cover: #City
+		          overrides: overrides.
+	^ population * urbanK / habitatQuality * aPlot popBoar urbanUseFactor
+]
+
+{ #category : 'control' }
+BBCity >> projectedUrbanPopulationFor: aScenario [
+	"The urban boars of my territory next year, by growth alone, if I took aScenario: #none, #waste, #feeding or #brushcutting"
+
+	^ managedTerritory components inject: 0 into: [ :total :p |
+		  total + (self projectedUrbanBoarsFor: p scenario: aScenario) ]
+]
+
+{ #category : 'control' }
+BBCity >> requestHuntDDTM [
+	"Ask the State services to intervene on the plots whose association perceives too many boars"
+
+	self associations do: [ :a |
+			a perceivedSaturation > a interventionSatThreshold ifTrue: [
+				ddtm cityRequest add: a cell ] ]
+]
+
+{ #category : 'accessing' }
 BBCity >> wastePolicy [
-	"Answer how much I have cut access to household waste, from 0 to 1 by quarters"
 
 	^ wastePolicy
+]
+
+{ #category : 'accessing' }
+BBCity >> wastePolicy: aNumber [
+
+	wastePolicy := aNumber
 ]

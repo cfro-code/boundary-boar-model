@@ -1,974 +1,973 @@
 "
-I am BOUNDARYBOAR, a model of wild boar populations at the rural-urban interface of Montpellier, ported from the Cormas VisualWorks model `BOUNDARYBOAR_V3`. One step is one year, starting from the landscape of 1990.
+I am BOUNDARYBOAR, Céline's model of wild boar populations at the rural–urban interface of Montpellier and Nîmes. One step is one year, from 1990 (time step 0) to 2028 (time step 38).
 
 ## Responsibility:
 
-- Create the hexagonal landscape of Montpellier from the plot and cover tables of my data folder.
-- Group plots into municipalities, administrative territories and hunting units.
-- Know the acorn mast of the current year, the same on every plot.
-- Create one road, highway or river per edge listed in the plot table.
-- Run the yearly schedule of the model, from 1991 to 2028: the acorns of the year and the land cover change, boars grow, then move from crowded plots, all at once, associations measure the satisfaction of residents, farmers measure their damage, and from 2019 cities choose policies, cities and farmers ask the State services to intervene, farmers protect their crops and the State services intervene, hunting groups organize their driven hunts, hunts, stands and cars kill boars, and hunted boars flee. In 2018, Montpellier bans hunting.
+- Create the landscape of hexagonal plots from the plot and cover tables of my `data` folder: covers, territories, and the roads, highways and rivers on the edges of plots.
+- Create the boar populations and the people: neighbourhood associations, cities, inter-municipal bodies, farmers, the State services (DDTM), the hunting groups and their federation.
+- Run the year in the order of `stepEvolutionFrom90`: land cover and acorns, growth and dispersal of boars, satisfaction of residents, city policies and DDTM interventions from 2019, driven hunts, mortality, and the flight of hunted boars.
 
 ## Collaborators:
 
-- `BBPlot`: the cells of my grid, in which odd columns are shifted down by half a cell, as in the original.
-- `BBLandCover`: the land cover of each plot.
-- `BBCity` and `BBHuntingGroup`: the managers of the territories, and `BBHuntingFederation` and `BBDDTM`, the hunting federation and the State services.
-- `BBFarmer`: the farmers of each plot with farmland in 1990.
-- `BBAssociation`: the neighbourhood associations of the dense towns of 2018, and `BBAdministrativeEntity`: the inter-municipal bodies.
-- `BBRoad`, `BBHighway` and `BBRiver`: the links on the edges between plots, from one `BBNode` to another at the corners of the edges.
-- `BBCityTerritory`, `BBAdministrativeTerritory` and `BBHuntingUnit`: the territories.
+- `BBPlot`: my cells. Each holds a `BBCover` and a `BBPopBoar`.
+- `BBCityTerritory`, `BBAdministrativeTerritory` and `BBHuntingUnit`: the territories, each managed by a `BBCity`, a `BBAdministrativeEntity` or a `BBLocalHuntingGroup`.
+- `BBRoad`, `BBHighway` and `BBRiver`: the arcs on the edges between plots.
+- `BBNeighborhoodAsso`, `BBDDTM`, `BBHuntingFederation`, `BBFarmer`: the other people.
+- `BBDriven`, `BBStand`, `BBTrapping` and `BBDDTMRegulation`: the regulations placed on plots.
 
 ## Public API and Key Messages
 
-- `initMontpellier` creates the landscape of 1990 from `plotMtpBis.csv` and `coverMtpBis.csv`.
-- `year` answers the year of the current step, 1990 plus the time step. The acorn series stops in 2028, so a simulation runs at most 38 steps.
-- `initNimes` creates the landscape of Nîmes in 1990 from `plotNimes.csv` and `coverNimes.csv`. As in the original model, its crop shares are read as they are, although many are above 1, which makes thousands of farmers.
-- `initWithPlotTable:coverTable:` creates a landscape from tables given as one dictionary per row, from column names to texts.
+- `initMtp90` creates Montpellier in 1990; `initNimes90` creates Nîmes.
+- `initExample`, `initExampleRoads`, `initExampleForest` and `initExampleRoadsForest` create a landscape of seven plots with 20 boars in the centre, to be run with `stepExample`.
+- `stepEvolutionFrom90` runs one year of the full model.
+- `autonomousCityPolicy`, a parameter: when true, cities choose their own waste, feeding and brush-cutting policies from 2019.
+- My probes follow boars, the hunting bag, road collisions, urban boars, the satisfaction of residents and city policies.
 
 ```
 model := BBModel new.
-model initMontpellier.
-(model cellAt: 9 at: 12) cityTerritory name. ""'MONTPELLIER'""
+model initMtp90.
+model popBoarSize. """"about 30.9""""
 ```
 
-- My probes chart the outputs of the original model: boars, urban boars, bags, hunts, collisions, farmer damage and fences, the fence budget, city policies, the satisfaction of residents, and habitat. The per-unit and per-territory outputs are probes of `BBHuntingUnit`, `BBAdministrativeTerritory` and `BBCityTerritory`, and my charts show them, with the spread of the satisfaction of each `BBAssociation` and of the damage of each `BBFarmer`.
-- My perspectives answer one question each: land cover, boars, habitat, hunting, farming, towns and territories. A simulation of Montpellier opens with the land cover.
+## Internal Representation
+
+- `autonomousCityPolicy`: a Boolean parameter.
+- `activeDrivens`: the driven hunts that kill this year, kept just before the hunting groups organise their hunts.
 
 ### Implementation Points
 
-The rules follow the ODD description of the original model, written from its code. Where this port differs from the original on purpose, the class concerned says so in its comment.
+A driven hunt created by a hunting group kills nothing in the year it is created, but it already scares boars. The hunts that kill in `boarMortality` are those alive in `activeDrivens`: the hunts of last year, moved or not, and those of the DDTM.
 "
 Class {
 	#name : 'BBModel',
 	#superclass : 'CMModel',
 	#instVars : [
-		'acornAvailability'
+		'autonomousCityPolicy',
+		'activeDrivens'
 	],
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
 
-{ #category : 'accessing' }
-BBModel class >> prefix [
-	"Every class name in the model package begins with this prefix"
-
-	^ 'BB'
-]
-
-{ #category : 'acorns' }
-BBModel >> acornAvailability [
-	"The acorn mast of the current year, the same on every plot"
-
-	^ acornAvailability
-]
-
-{ #category : 'acorns' }
-BBModel >> acornAvailability: aNumber [
-
-	acornAvailability := aNumber
-]
-
-{ #category : 'acorns' }
-BBModel >> acornSeries [
-	"The acorn mast of each year from 1990 to 2028, between 0 and 1, as in the original model"
-
-	^ #( 0.5 0.6 0.4 0.5 0.6 0.5 0.7 0.5 0.4 0.5 0.6 0.4 0.8 0.5 0.3 0.7
-	     0.9 0.4 0.5 0.8 0.3 0.9 0.4 0.6 1.0 0.2 0.8 0.3 0.5 0.9 0.2 0.8
-	     0.3 1.0 0.2 0.9 0.4 0.2 1.0 )
-]
-
-{ #category : 'initialization' }
-BBModel >> addFeature: aFeatureClass towards: aDirection of: aPlot nodes: someNodes [
-	"Create a feature on the edge of aPlot in aDirection, unless one of that class is there already"
-
-	| neighbour corners feature |
-	neighbour := aPlot neighbourTowards: aDirection.
-	((aPlot featuresTowards: neighbour) anySatisfy: [ :each |
-		 each class == aFeatureClass ]) ifTrue: [ ^ self ].
-	corners := BBPlot edgeCorners at: aDirection.
-	feature := self
-		           newEntity: aFeatureClass
-		           from:
-		           (self nodeAt: corners first of: aPlot in: someNodes)
-		           to: (self nodeAt: corners last of: aPlot in: someNodes).
-	feature between: aPlot and: neighbour.
-	aPlot addFeature: feature.
-	neighbour addFeature: feature
-]
-
-{ #category : 'towns' }
+{ #category : 'steps' }
 BBModel >> applyCityPolicies [
-	"Cities whose residents complain choose a policy. Inter-municipal bodies may ban hunting or have their cities follow each other. Then waste and feeding follow the policies"
+	"Autonomous cities choose their policies; inter-municipal bodies forbid hunting or coordinate their cities; then every city applies its policies on waste and feeding"
 
-	self askInOrder: BBCity toDo: [ :each | each decidePolicy ].
-	self askInOrder: BBAdministrativeEntity toDo: [ :each |
-		each applyPolicies ].
-	self askInOrder: BBCity toDo: [ :each |
-		each applyFoodPolicies ]
+	self autonomousCityPolicy ifTrue: [
+		self askInOrder: BBCity toDo: #decidePolicy ].
+	self askInOrder: BBAdministrativeEntity toDo: [ :ae |
+			ae applyHuntingPolicy.
+			ae coordination ifTrue: [
+					ae coordinatePolicy: #wastePolicy setter: #wastePolicy:.
+					ae coordinatePolicy: #feedingPolicy setter: #feedingPolicy: ] ].
+	self askInOrder: BBCity toDo: [ :c |
+			c applyFeedingPolicy.
+			c applyWastePolicy ]
 ]
 
-{ #category : 'hunting' }
-BBModel >> applyScenariosIn: aYear [
-	"In 2018, Montpellier bans hunting on its territory, as in the original model. On a map without Montpellier, nothing happens"
+{ #category : 'parameters' }
+BBModel >> autonomousCityPolicy [
+	"When true, cities choose their own waste, feeding and brush-cutting policies from 2019"
 
-	aYear = 2018 ifTrue: [
-			self
-				askInOrder: BBCity
-				satisfying: [ :each | each name = 'MONTPELLIER' ]
-				toDo: #banHunting ]
+	<parameterBooleanDefault: false>
+	^ autonomousCityPolicy
 ]
 
-{ #category : 'farming' }
-BBModel >> assessDamage [
+{ #category : 'parameters' }
+BBModel >> autonomousCityPolicy: aBoolean [
 
-	self askInOrder: BBFarmer toDo: [ :each | each assessDamage ]
-]
-
-{ #category : 'towns' }
-BBModel >> assessSatisfaction [
-
-	self askInOrder: BBAssociation toDo: [ :each |
-		each assessSatisfaction ]
+	autonomousCityPolicy := aBoolean
 ]
 
 { #category : 'probes' }
-BBModel >> bag [
+BBModel >> bagCount [
+	"The boars killed this year by driven hunts"
 
 	<probe>
-	^ (self allEntitiesOfClass: BBDrivenHunt)
+	^ self @@ BBHuntingUnit
 		  inject: 0
-		  into: [ :sum :each | sum + each boarsKilled ]
+		  into: [ :sum :hu | sum + hu bagCount ]
 ]
 
-{ #category : 'probes' }
-BBModel >> boars [
-	"Plop"
-	<probe>
-	^ self totalBoars
-]
+{ #category : 'steps' }
+BBModel >> boarMortality [
+	"Driven hunts kill, and their kills make the bag of the hunting units; then stands, traps and the cars of roads. Only the driven hunts that existed before the hunting groups acted this year kill"
 
-{ #category : 'charts' }
-BBModel >> chartBagPerHuntingUnit [
-	"Which hunting units kill the most boars?"
-
-	<chart>
-	^ CMChart new
-		  title: 'Bag per hunting unit';
-		  barsX: #currentTimeStep y: #bag ofAll: BBHuntingUnit;
-		  yTitle: 'Boars killed';
-		  yourself
+	self
+		askInOrder: (activeDrivens reject: [ :d | d isDead ])
+		toDo: #killBoars.
+	self askInOrder: BBHuntingUnit toDo: #setTenYearsBagCount.
+	self askInOrder: BBPopBoar toDo: #drivenMortality.
+	self askInOrder: BBStand toDo: #killBoars.
+	self askInOrder: BBPopBoar toDo: #standMortality.
+	self askInOrder: BBTrapping toDo: #killBoars.
+	self askInOrder: BBPopBoar toDo: #trappingMortality.
+	self askInOrder: BBPopBoar toDo: #roadMortality
 ]
 
 { #category : 'charts' }
 BBModel >> chartBoars [
-	"How many boars are there, and how close are they to what the habitat can carry?"
+	"How many boars, in all and in towns?"
 
 	<chart>
 	^ CMChart new
 		  title: 'Boars';
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #boars;
-				   label: 'Boars';
-				   yourself);
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #totalCarryingCapacity;
-				   label: 'Carrying capacity';
-				   yourself);
+		  lineX: #currentTimeStep y: #popBoarSize;
+		  lineX: #currentTimeStep y: #urbanPopBoarSize;
 		  yourself
 ]
 
 { #category : 'charts' }
-BBModel >> chartBoarsKilled [
-	"How many boars are killed each year, and by what?"
+BBModel >> chartDeaths [
+	"How many boars do hunts and cars kill?"
 
 	<chart>
 	^ CMChart new
 		  title: 'Boars killed';
-		  add: (CMBarSeries new
-				   x: #currentTimeStep y: #bag;
-				   label: 'Bag of driven hunts';
-				   yourself);
-		  add: (CMBarSeries new
-				   x: #currentTimeStep y: #collisions;
-				   label: 'Road collisions';
-				   yourself);
+		  lineX: #currentTimeStep y: #bagCount;
+		  lineX: #currentTimeStep y: #roadCollision;
 		  yourself
 ]
 
 { #category : 'charts' }
-BBModel >> chartBoarsPerAdministrativeTerritory [
-	"Where do the boars live, from one administrative territory to another?"
+BBModel >> chartPolicies [
+	"What policies do cities take?"
 
 	<chart>
 	^ CMChart new
-		  title: 'Boars per administrative territory';
-		  areasX: #currentTimeStep
-		  y: #boars
-		  ofAll: BBAdministrativeTerritory;
-		  yTitle: 'Boars';
+		  title: 'City policies';
+		  lineX: #currentTimeStep y: #meanWastePolicyLevel;
+		  lineX: #currentTimeStep y: #meanFeedingPolicyLevel;
+		  lineX: #currentTimeStep y: #meanNbBrushcuttingCampaigns;
 		  yourself
 ]
 
 { #category : 'charts' }
-BBModel >> chartBoarsPerHuntingUnit [
-	"Where do the boars live, from one hunting unit to another?"
+BBModel >> chartSatisfaction [
+	"How satisfied are residents?"
 
 	<chart>
 	^ CMChart new
-		  title: 'Boars per hunting unit';
-		  areasX: #currentTimeStep y: #boars ofAll: BBHuntingUnit;
-		  yTitle: 'Boars';
+		  title: 'Satisfaction';
+		  lineX: #currentTimeStep y: #meanNeighborhoodAssoSatisfaction;
 		  yourself
 ]
 
-{ #category : 'charts' }
-BBModel >> chartCityPolicies [
-	"How strongly do cities act against boars?"
+{ #category : 'instance creation' }
+BBModel >> computeEvolutionSpeeds: aCover [
+	"The yearly change of each fraction between consecutive observed maps (v1 to v4), and after 2018 (v5, the same as v4)"
 
-	<chart>
-	^ CMChart new
-		  title: 'Policies of the cities';
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #meanWastePolicy;
-				   label: 'Mean waste policy';
-				   yourself);
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #meanFeedingPolicy;
-				   label: 'Mean feeding policy';
-				   yourself);
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #meanBrushcuttingCampaigns;
-				   label: 'Mean brush-cutting campaigns';
-				   yourself);
-		  yourself
+	| horizonOrder years |
+	horizonOrder := #( #ninety #twoThousand #six #twelve #eighteen ).
+	years := BBCover coverHorizonYears.
+	1 to: 4 do: [ :i |
+			| h1 h2 dt speeds |
+			h1 := horizonOrder at: i.
+			h2 := horizonOrder at: i + 1.
+			dt := (years at: h2) - (years at: h1).
+			speeds := aCover evolutionSpeed
+				          at: (#( #v1 #v2 #v3 #v4 ) at: i)
+				          put: Dictionary new.
+			BBCover coverTypes do: [ :type |
+					speeds at: type put: ((aCover history at: h2) at: type)
+						- ((aCover history at: h1) at: type) asFloat / dt ] ].
+	aCover evolutionSpeed
+		at: #v5
+		put: (aCover evolutionSpeed at: #v4) copy
 ]
 
-{ #category : 'charts' }
-BBModel >> chartDamageSpread [
-	"Do all farmers lose a little, or a few lose a lot?"
+{ #category : 'steps' }
+BBModel >> coverEvolution: t [
+	"Change land cover by the speeds of the period of t, set it to the observed map in 2000, 2006, 2012 and 2018, and take the acorns of the year"
 
-	<chart>
-	^ CMChart new
-		  title: 'Farmer damage';
-		  boxesX: #currentTimeStep y: #damage ofAll: BBFarmer;
-		  yFrom: 0 to: 1;
-		  hideLegend;
-		  yourself
+	(self evolutionKeyFor: t) ifNotNil: [ :vKey |
+		self plots do: [ :p | p cover applyEvolutionForKey: vKey ] ].
+	self updateHorizonsFor: t.
+	self plots do: [ :p |
+			p currentMainCover: p cover currentMainCover.
+			p cover acornAvailability: (BBCover acornSeries at: t) ]
 ]
 
-{ #category : 'charts' }
-BBModel >> chartFarmerDamagePerAdministrativeTerritory [
-	"Where do farmers lose the most to boars?"
+{ #category : 'instance creation' }
+BBModel >> createAdministrativeTerritories [
 
-	<chart>
-	^ CMChart new
-		  title: 'Farmer damage per administrative territory';
-		  linesX: #currentTimeStep
-		  y: #meanFarmerDamage
-		  ofAll: BBAdministrativeTerritory;
-		  yFrom: 0 to: 1;
-		  yourself
+	(self
+		 createAggregates: BBAdministrativeTerritory
+		 fromEntities: self @@ BBCityTerritory
+		 attribute: #administrativeName) do: [ :at |
+			at components do: [ :ct |
+					at name: ct administrativeName.
+					ct administrativeTerritory: at.
+					ct components do: [ :plot | plot administrativeTerritory: at ] ] ]
 ]
 
-{ #category : 'charts' }
-BBModel >> chartFederationBudget [
-	"Can the hunting federation keep paying for fences?"
+{ #category : 'instance creation' }
+BBModel >> createAggregates: anAggregateClass fromEntities: someEntities attribute: aSelector [
+	"One aggregate for each set of contiguous entities with the same value of aSelector, as createAggregates:from:attribute:, but from someEntities only. Aggregates are created, and hold their components, in the order of ids"
 
-	<chart>
-	^ CMChart new
-		  title: 'Fence budget of the hunting federation';
-		  lineX: #currentTimeStep y: #federationBudget;
-		  hideLegend;
-		  yourself
+	| groups |
+	groups := (someEntities groupedBy: aSelector) values flatCollect: [
+			          :each |
+			          (CMSpatialEntity connectedCellsAmong: each) collect: [
+				          :group |
+				          group asSortedCollection: [ :a :b | a id <= b id ] ] ].
+	^ (groups asSortedCollection: [ :a :b | a first id <= b first id ])
+		  collect: [ :each |
+		  self createAggregate: anAggregateClass from: each ]
 ]
 
-{ #category : 'charts' }
-BBModel >> chartFences [
-	"How do farmers protect their crops?"
+{ #category : 'instance creation' }
+BBModel >> createCityTerritories [
 
-	<chart>
-	^ CMChart new
-		  title: 'Fences';
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #farmersWithTemporaryFences;
-				   label: 'Temporary fences';
-				   yourself);
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #farmersWithPermanentFences;
-				   label: 'Permanent fences';
-				   yourself);
-		  yTitle: 'Farmers';
-		  yourself
+	| territories |
+	territories := self
+		               createAggregates: BBCityTerritory
+		               fromEntities: self plots
+		               attribute: #cityName.
+	territories do: [ :ct |
+			ct initNeighbourhood.
+			ct components do: [ :plot |
+					ct name: plot cityName.
+					plot cityTerritory: ct.
+					ct administrativeName: plot administrativeName ] ]
 ]
 
-{ #category : 'charts' }
-BBModel >> chartGrowthRate [
-	"Does the habitat let boars grow faster or slower over the years?"
+{ #category : 'instance creation' }
+BBModel >> createCovers [
 
-	<chart>
-	^ CMChart new
-		  title: 'Mean growth rate';
-		  lineX: #currentTimeStep y: #meanGrowthRate;
-		  hideLegend;
-		  yourself
+	self plots do: [ :each |
+			each cover: (BBCover new
+					 acornAvailability: (BBCover acornSeries at: 0);
+					 yourself) ]
 ]
 
-{ #category : 'charts' }
-BBModel >> chartHuntersSatisfaction [
-	"Which hunting groups are satisfied with their hunts?"
+{ #category : 'instance creation' }
+BBModel >> createCoversFromFile: aFileName at: horizon [
 
-	<chart>
-	^ CMChart new
-		  title: 'Satisfaction of hunters per hunting unit';
-		  linesX: #currentTimeStep
-		  y: #huntersSatisfaction
-		  ofAll: BBHuntingUnit;
-		  yFrom: 0 to: 1;
-		  yourself
+	self createCovers.
+	self initCoversData: (self tableNamed: aFileName) at: horizon
 ]
 
-{ #category : 'charts' }
-BBModel >> chartHunting [
-	"How much do hunting groups and farmers hunt?"
+{ #category : 'init' }
+BBModel >> createFarmers: nbAgents forActivity: activity proportion: prop agriProp: agriProp onPlot: p [
 
-	<chart>
-	^ CMChart new
-		  title: 'Hunting';
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #drivenHunts;
-				   label: 'Driven hunts';
-				   yourself);
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #farmersStands;
-				   label: 'Stands of farmers';
-				   yourself);
-		  yourself
+	nbAgents timesRepeat: [
+			(self newEntity: (self farmerClassFor: activity) locatedAt: p)
+				representedSurface: prop * agriProp / nbAgents ]
 ]
 
-{ #category : 'charts' }
-BBModel >> chartResidentsAndFarmers [
-	"Are residents satisfied with the boars around them, and how much do farmers lose?"
+{ #category : 'instance creation' }
+BBModel >> createHuntingUnits [
 
-	<chart>
-	^ CMChart new
-		  title: 'Residents and farmers';
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #meanSatisfaction;
-				   label: 'Mean satisfaction of residents';
-				   yourself);
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #meanFarmerDamage;
-				   label: 'Mean farmer damage';
-				   yourself);
-		  yFrom: 0 to: 1;
-		  yourself
+	(self
+		 createAggregates: BBHuntingUnit
+		 fromEntities: self plots
+		 attribute: #huntingUnitName) do: [ :hu |
+			hu components do: [ :plot |
+					hu name: plot huntingUnitName.
+					plot huntingUnit: hu ] ]
 ]
 
-{ #category : 'charts' }
-BBModel >> chartResidentsAndUrbanBoars [
-	"Are residents less satisfied where urban boars are many?"
+{ #category : 'instance creation' }
+BBModel >> createPlotsFromFile: aFileName [
+	"A grid of flat-top hexagons whose odd columns are shifted down, as large as the largest row and column of the table. A cell without a row in the table is not part of the landscape"
 
-	<chart>
-	^ CMChart new
-		  title: 'Residents and urban boars';
-		  add: (CMPointSeries new
-				   x: #urbanBoars y: #satisfaction ofAll: BBAssociation;
-				   atShownStep;
-				   yourself);
-		  xTitle: 'Urban boars on the plot';
-		  yTitle: 'Satisfaction of residents';
-		  yFrom: 0 to: 1;
-		  hideLegend;
-		  yourself
-]
-
-{ #category : 'charts' }
-BBModel >> chartResidentsSatisfactionPerAdministrativeTerritory [
-	"Where are residents the least satisfied with the boars around them?"
-
-	<chart>
-	^ CMChart new
-		  title: 'Satisfaction of residents per administrative territory';
-		  linesX: #currentTimeStep
-		  y: #meanSatisfaction
-		  ofAll: BBAdministrativeTerritory;
-		  yFrom: 0 to: 1;
-		  yourself
-]
-
-{ #category : 'charts' }
-BBModel >> chartSatisfactionSpread [
-	"Are all residents a little dissatisfied, or a few very dissatisfied?"
-
-	<chart>
-	^ CMChart new
-		  title: 'Satisfaction of residents';
-		  boxesX: #currentTimeStep y: #satisfaction ofAll: BBAssociation;
-		  yFrom: 0 to: 1;
-		  hideLegend;
-		  yourself
-]
-
-{ #category : 'charts' }
-BBModel >> chartUrbanBoars [
-	"How many boars live in the towns?"
-
-	<chart>
-	^ CMChart new
-		  title: 'Urban boars';
-		  lineX: #currentTimeStep y: #urbanBoars;
-		  yTitle: 'Boars';
-		  hideLegend;
-		  yourself
-]
-
-{ #category : 'charts' }
-BBModel >> chartUrbanBoarsPerTown [
-	"In how many towns do boars become many?"
-
-	<chart>
-	^ CMChart new
-		  title: 'Towns by their urban boars';
-		  add: (CMHistogramSeries new
-				   x: #urbanBoars ofAll: BBCityTerritory;
-				   atShownStep;
-				   yourself);
-		  xTitle: 'Urban boars';
-		  yTitle: 'Towns';
-		  hideLegend;
-		  yourself
-]
-
-{ #category : 'probes' }
-BBModel >> collisions [
-
-	<probe>
-	^ self roadCollisions
-]
-
-{ #category : 'initialization' }
-BBModel >> createAssociations [
-	"One neighbourhood association on each plot that was more than 30 % city in 2018, even when the simulation starts in 1990. Residents of Montpellier Méditerranée Métropole like boars more than elsewhere"
-
-	(self cells select: [ :each |
-		 (each landCover fractionOf: #City in: 2018) > 0.3 ]) do: [ :plot |
-			(self newEntity: BBAssociation locatedAt: plot) profile:
-				(plot administrativeName = 'MMM'
-					 ifTrue: [
-							 {
-								 (#coexistence -> 0.5).
-								 (#ambivalent -> 0.2).
-								 (#worried -> 0.3) } asDictionary ]
-					 ifFalse: [
-							 {
-								 (#coexistence -> 0.1).
-								 (#ambivalent -> 0.5).
-								 (#worried -> 0.4) } asDictionary ]) ].
-	self assessSatisfaction
-]
-
-{ #category : 'initialization' }
-BBModel >> createFarmers [
-	"Each plot with farmland in 1990 has one farmer, plus more the more farmland it has. Each crop with a large enough share of the farmland has at least one farmer, who share it equally"
-
-	self cells do: [ :plot |
-			| farmland farmers |
-			farmland := plot landCover fractionOf: #Agri in: 1990.
-			farmland > 0 ifTrue: [
-					farmers := 1
-					           +
-					           (farmland * (BBFarmer maximumFarmersPerPlot - 1))
-						           floor.
-					{
-						BBWineGrower.
-						BBGrainFarmer.
-						BBVegetableFarmer } do: [ :farmerClass |
-							| share count |
-							share := plot landCover agriculturalShareOf: farmerClass crop.
-							share >= BBFarmer minimumCropShare ifTrue: [
-									count := (share * farmers) rounded max: 1.
-									count timesRepeat: [
-											(self newEntity: farmerClass locatedAt: plot)
-												surface: share * farmland / count;
-												decideWhetherICanAffordPermanentFences ] ] ] ] ]
-]
-
-{ #category : 'initialization' }
-BBModel >> createLinearFeaturesFrom: somePlotRows [
-	"The plot table lists each road, highway or river on both plots of its edge, such as 'RW' for a road and a river. Create one link of each type per edge, from the plot with the lower id, between nodes at the two corners of the edge"
-
-	| nodes |
-	nodes := Dictionary new.
-	(somePlotRows asSortedCollection: [ :a :b |
-		 (self plotInRow: a) id <= (self plotInRow: b) id ]) do: [ :row |
-			| plot |
-			plot := self plotInRow: row.
-			#( #N #NE #SE #S #SW #NW ) do: [ :direction |
-					(plot hasNeighbourTowards: direction) ifTrue: [
-							(row at: 'edge' , direction) do: [ :letter |
-									self
-										addFeature: (BBLinearFeature forLetter: letter)
-										towards: direction
-										of: plot
-										nodes: nodes ] ] ] ]
-]
-
-{ #category : 'initialization' }
-BBModel >> createManagers [
-	"One municipality for each city territory, one inter-municipal body for each administrative territory, one local hunting group for each hunting unit, the hunting federation, the State services, the farmers of each plot and the neighbourhood associations"
-
-	(self allEntitiesOfClass: BBCityTerritory) do: [ :each |
-			each city: ((self newEntity: BBCity)
-					 territory: each;
-					 yourself) ].
-	(self allEntitiesOfClass: BBAdministrativeTerritory) do: [ :each |
-		(self newEntity: BBAdministrativeEntity) territory: each ].
-	(self allEntitiesOfClass: BBHuntingUnit) do: [ :each |
-			each huntingGroup: ((self newEntity: BBHuntingGroup)
-					 huntingUnit: each;
-					 yourself) ].
-	self newEntity: BBHuntingFederation.
-	self newEntity: BBDDTM.
-	self createFarmers.
-	self createAssociations
-]
-
-{ #category : 'initialization' }
-BBModel >> createTerritories [
-
-	self createTerritories: BBCityTerritory groupingPlotsBy: #cityName.
-	self
-		createTerritories: BBAdministrativeTerritory
-		groupingPlotsBy: #administrativeName.
-	self
-		createTerritories: BBHuntingUnit
-		groupingPlotsBy: #huntingUnitName
-]
-
-{ #category : 'initialization' }
-BBModel >> createTerritories: aTerritoryClass groupingPlotsBy: aSelector [
-	"Create one territory for each name, with all the plots of that name, whether they touch or not"
-
-	(self cells groupedBy: aSelector) keysAndValuesDo: [ :name :plots |
-		(self createAggregate: aTerritoryClass from: plots) name: name ]
-]
-
-{ #category : 'hunting' }
-BBModel >> ddtm [
-	"The State services of the department"
-
-	^ (self allEntitiesOfClass: BBDDTM) first
-]
-
-{ #category : 'boars' }
-BBModel >> disperseBoars: aBlock [
-	"Move the boars that aBlock answers for each plot, all at once: every plot decides how many leave from the numbers before anyone moves"
-
-	self askInOrder: self cells toDo: [ :each | each resetDispersal ].
-	self askInOrder: self cells toDo: [ :each | each sendDispersers: (aBlock value: each) ].
-	self askInOrder: self cells toDo: [ :each | each settleDispersers ]
-]
-
-{ #category : 'boars' }
-BBModel >> disperseBoarsByDensity [
-
-	self disperseBoars: [ :plot | plot densityDispersers ]
-]
-
-{ #category : 'boars' }
-BBModel >> disperseBoarsByHunting [
-
-	self disperseBoars: [ :plot | plot huntingDispersers ]
-]
-
-{ #category : 'probes' }
-BBModel >> drivenHunts [
-
-	<probe>
-	^ (self allEntitiesOfClass: BBDrivenHunt) size
-]
-
-{ #category : 'probes' }
-BBModel >> farmersStands [
-
-	<probe>
-	^ (self allEntitiesOfClass: BBStand) count: [ :each |
-		  each organizer isKindOf: BBFarmer ]
-]
-
-{ #category : 'probes' }
-BBModel >> farmersWithPermanentFences [
-
-	<probe>
-	^ (self allEntitiesOfClass: BBFarmer) count: [ :each |
-		  each hasPermanentFences ]
-]
-
-{ #category : 'probes' }
-BBModel >> farmersWithTemporaryFences [
-
-	<probe>
-	^ (self allEntitiesOfClass: BBFarmer) count: [ :each |
-		  each hasTemporaryFences ]
-]
-
-{ #category : 'probes' }
-BBModel >> federationBudget [
-
-	<probe>
-	^ self huntingFederation fenceBudget
-]
-
-{ #category : 'boars' }
-BBModel >> growBoars [
-
-	self askInOrder: self cells toDo: [ :each | each grow ]
-]
-
-{ #category : 'hunting' }
-BBModel >> huntBoars [
-	"Driven hunts kill their share of the boars of their plot, from the numbers before the hunts. Then stands, then traps, kill their share of what is left"
-
-	self huntBoarsWith: BBDrivenHunt.
-	self askInOrder: BBHuntingUnit toDo: [ :each |
-		each recordBag ].
-	self huntBoarsWith: BBStand.
-	self huntBoarsWith: BBTrapping
-]
-
-{ #category : 'hunting' }
-BBModel >> huntBoarsWith: aRegulationClass [
-
-	self askInOrder: aRegulationClass toDo: [ :each | each hunt ].
-	self askInOrder: self cells toDo: [ :each |
-		each loseBoarsKilledBy: (each occupantsOfClass: aRegulationClass) ]
-]
-
-{ #category : 'farming' }
-BBModel >> huntingFederation [
-
-	^ (self allEntitiesOfClass: BBHuntingFederation) first
-]
-
-{ #category : 'initialization' }
-BBModel >> initMontpellier [
-	"The landscape of Montpellier in 1990"
-
-	<init>
-	<perspective: #perspectiveLandCover>
-	self
-		initWithPlotTable: (self tableNamed: 'plotMtpBis.csv')
-		coverTable: (self tableNamed: 'coverMtpBis.csv')
-]
-
-{ #category : 'initialization' }
-BBModel >> initNimes [
-	"The landscape of Nîmes in 1990. As in the original model, the crop shares of the cover table are read as they are, although many of them are above 1"
-
-	<init>
-	<perspective: #perspectiveLandCover>
-	self
-		initWithPlotTable: (self tableNamed: 'plotNimes.csv')
-		coverTable: (self tableNamed: 'coverNimes.csv')
-]
-
-{ #category : 'initialization' }
-BBModel >> initWithPlotTable: somePlotRows coverTable: someCoverRows [
-	"Create the grid, the plots, their land cover, the roads, highways and rivers between them, their boars and the people who manage them, from the rows of the plot and cover tables, which give one row per plot"
-
-	acornAvailability := self acornSeries first.
+	| rows |
+	rows := self tableNamed: aFileName.
 	self
 		createGridNumberOfRows:
-		(somePlotRows collect: [ :row | (row at: 'rowIndex') asNumber ]) max
+		(rows collect: [ :each | (each at: 'rowIndex') asNumber ]) max
 		numberOfColumns:
-		(somePlotRows collect: [ :row | (row at: 'colIndex') asNumber ]) max
+		(rows collect: [ :each | (each at: 'colIndex') asNumber ]) max
 		neighbourhood: #flat6OddColumnsDown
 		closed: true.
-	somePlotRows do: [ :row |
-		(self plotInRow: row) initializeFromRow: row ].
-	someCoverRows do: [ :row |
-		(self plotInRow: row) landCover: (BBLandCover fromRow: row) ].
-	self createTerritories.
-	self createLinearFeaturesFrom: somePlotRows.
-	self cells do: [ :each | each initializeBoars ].
-	self createManagers
+	self cells do: [ :each | each isRemoved: true ].
+	self initPlotsData: rows
 ]
 
-{ #category : 'boars' }
-BBModel >> killBoarsOnRoads [
+{ #category : 'steps' }
+BBModel >> ddtmActions [
 
-	self askInOrder: self cells toDo: [ :each | each killBoarsBesideRoads ]
+	self askInOrder: BBDDTM toDo: #organizeAdministrativeHunt
 ]
 
-{ #category : 'private' }
-BBModel >> mean: aBlock over: aCollection [
-	"Answer the mean of aBlock over aCollection, or 0 when it is empty, so that charts keep a value"
+{ #category : 'steps' }
+BBModel >> evolutionKeyFor: t [
 
-	aCollection isEmpty ifTrue: [ ^ 0 ].
-	^ (aCollection
-		   inject: 0
-		   into: [ :sum :each | sum + (aBlock value: each) ])
-	  / aCollection size
+	t <= 10 ifTrue: [ ^ #v1 ].
+	t <= 16 ifTrue: [ ^ #v2 ].
+	t <= 22 ifTrue: [ ^ #v3 ].
+	t <= 28 ifTrue: [ ^ #v4 ].
+	t <= 38 ifTrue: [ ^ #v5 ].
+	^ nil
+]
+
+{ #category : 'init' }
+BBModel >> farmerClassFor: activity [
+
+	^ {
+		  (#wine -> BBWine).
+		  (#grain -> BBGrain).
+		  (#vegetables -> BBVegetable) } asDictionary at: activity
+]
+
+{ #category : 'steps' }
+BBModel >> horizonTransitions [
+
+	^ Dictionary new
+		  at: 10 put: #twoThousand;
+		  at: 16 put: #six;
+		  at: 22 put: #twelve;
+		  at: 28 put: #eighteen;
+		  yourself
+]
+
+{ #category : 'init' }
+BBModel >> initAdministrativeEntities [
+
+	self @@ BBAdministrativeTerritory do: [ :at |
+			| entity |
+			entity := self newEntity: BBAdministrativeEntity.
+			at manager: entity.
+			entity managedTerritory: at ]
+]
+
+{ #category : 'init' }
+BBModel >> initAgents [
+	"The people and boars of a landscape. Waste and feeding are computed once the associations exist, since residents who coexist with boars feed them. The DDTM is created before the cities, which know it, and the hunting groups before their federation"
+
+	self initNeighborhoodAsso.
+	self initPopBoars.
+	self initWasteAndFeeding.
+	self @@ BBNeighborhoodAsso do: [ :na |
+			na setSatisfaction.
+			na updateSatisfactionHistory ].
+	self initDDTM.
+	self initCities.
+	self initAdministrativeEntities.
+	self initFarmers.
+	self initLocalHuntingGroups.
+	self initHuntingFede
+]
+
+{ #category : 'init' }
+BBModel >> initAgentsExample [
+	"The people and boars of the example landscape: 20 boars on the plot with id 5, none elsewhere"
+
+	self initPopBoarsExample.
+	self initDDTM.
+	self initCities.
+	self initAdministrativeEntities.
+	self initFarmers.
+	self initNeighborhoodAsso.
+	self initWasteAndFeeding.
+	self @@ BBNeighborhoodAsso do: [ :na |
+			na setSatisfaction.
+			na updateSatisfactionHistory ].
+	self initLocalHuntingGroups.
+	self initHuntingFede
+]
+
+{ #category : 'instance creation' }
+BBModel >> initArcs [
+	"The roads, highways and rivers of the edge codes of each plot"
+
+	self plots do: [ :p |
+			p edgeN do: [ :char | p createArc: char direction: #N ].
+			p edgeNE do: [ :char | p createArc: char direction: #NE ].
+			p edgeSE do: [ :char | p createArc: char direction: #SE ].
+			p edgeS do: [ :char | p createArc: char direction: #S ].
+			p edgeSW do: [ :char | p createArc: char direction: #SW ].
+			p edgeNW do: [ :char | p createArc: char direction: #NW ] ].
+	self @@ BBArc do: [ :each | each initializePermeability ]
+]
+
+{ #category : 'init' }
+BBModel >> initCities [
+
+	self @@ BBCityTerritory do: [ :ct |
+			| city |
+			city := self newEntity: BBCity.
+			ct manager: city.
+			city managedTerritory: ct.
+			city ddtm: (self @@ BBDDTM) first ]
+]
+
+{ #category : 'instance creation' }
+BBModel >> initCoversData: someRows at: horizon [
+
+	someRows do: [ :row |
+			| plot cover |
+			plot := self plotForRow: row.
+			cover := plot cover.
+			self initializeCoverHistory: cover fromData: row.
+			self initializeCurrentCover: cover forPlot: plot horizon: horizon.
+			self initializeAgricultureFor: cover fromData: row.
+			self initializeUrbanVegetationFor: cover fromData: row.
+			self computeEvolutionSpeeds: cover ]
+]
+
+{ #category : 'init' }
+BBModel >> initDDTM [
+
+	self newEntity: BBDDTM
+]
+
+{ #category : 'init' }
+BBModel >> initExample [
+	"Seven plots with 20 boars in the centre: forest, open land and farmland, without arcs"
+
+	<init>
+	self initExamplePlots: 'exPlot.csv' covers: 'exCover.csv'
+]
+
+{ #category : 'init' }
+BBModel >> initExampleForest [
+	"The example landscape covered with forest, without arcs"
+
+	<init>
+	self initExamplePlots: 'exPlot.csv' covers: 'exCoverForest.csv'
+]
+
+{ #category : 'init' }
+BBModel >> initExamplePlots: aPlotFile covers: aCoverFile [
+
+	self initSpaceFromPlots: aPlotFile covers: aCoverFile at: #ninety.
+	self initAgentsExample
+]
+
+{ #category : 'init' }
+BBModel >> initExampleRoads [
+	"The example landscape with roads on some edges"
+
+	<init>
+	self initExamplePlots: 'exPlotRoads.csv' covers: 'exCover.csv'
+]
+
+{ #category : 'init' }
+BBModel >> initExampleRoadsForest [
+	"The example landscape covered with forest, with roads on some edges"
+
+	<init>
+	self initExamplePlots: 'exPlotRoads.csv' covers: 'exCoverForest.csv'
+]
+
+{ #category : 'init' }
+BBModel >> initFarmers [
+
+	self plots do: [ :p | self initFarmersForPlot: p ]
+]
+
+{ #category : 'init' }
+BBModel >> initFarmersForPlot: p [
+	"1 farmer, plus 1 for each half of farmland, shared between the crops of at least 5 % of the farmland, with at least one farmer per crop"
+
+	| agriProp totalFarmers |
+	agriProp := p cover currentCover at: #Agri.
+	agriProp <= 0 ifTrue: [ ^ self ].
+	totalFarmers := self nbFarmersForAgriProp: agriProp.
+	#( #wine #grain #vegetables ) do: [ :activity |
+			| prop |
+			prop := p cover agriComposition at: activity.
+			prop >= self minActivityProp ifTrue: [
+					self
+						createFarmers: ((prop * totalFarmers) rounded max: 1)
+						forActivity: activity
+						proportion: prop
+						agriProp: agriProp
+						onPlot: p ] ]
+]
+
+{ #category : 'init' }
+BBModel >> initHuntingFede [
+
+	(self newEntity: BBHuntingFederation) components:
+		self @@ BBLocalHuntingGroup
+]
+
+{ #category : 'init' }
+BBModel >> initLocalHuntingGroups [
+
+	self @@ BBHuntingUnit do: [ :hu |
+			| group |
+			group := self newEntity: BBLocalHuntingGroup.
+			hu manager: group.
+			group managedTerritory: hu ]
+]
+
+{ #category : 'init' }
+BBModel >> initMtp90 [
+	"Montpellier in 1990"
+
+	<init>
+	self
+		initSpaceFromPlots: 'plotMtpBis.csv'
+		covers: 'coverMtpBis.csv'
+		at: #ninety.
+	self initAgents
+]
+
+{ #category : 'init' }
+BBModel >> initNeighborhoodAsso [
+	"One association on each plot that is more than 30 % town in 2018. Residents of MMM coexist more with boars than others"
+
+	(self plots select: [ :p |
+		 ((p cover history at: #eighteen) at: #City) > 0.3 ]) do: [ :p |
+			| asso |
+			asso := self newEntity: BBNeighborhoodAsso locatedAt: p.
+			p administrativeName = 'MMM'
+				ifTrue: [
+						asso profil at: #ambivalent put: 0.2.
+						asso profil at: #worried put: 0.3.
+						asso profil at: #coexistence put: 0.5 ]
+				ifFalse: [
+						asso profil at: #ambivalent put: 0.5.
+						asso profil at: #worried put: 0.4.
+						asso profil at: #coexistence put: 0.1 ] ]
+]
+
+{ #category : 'init' }
+BBModel >> initNimes90 [
+	"Nimes in 1990. Its cover table has no vegetIndex column yet"
+
+	<init>
+	((self tableNamed: 'coverNimes.csv') first includesKey: 'vegetIndex')
+		ifFalse: [
+				self error:
+					'coverNimes.csv has no vegetIndex column, so the urban vegetation of Nimes is unknown' ].
+	self
+		initSpaceFromPlots: 'plotNimes.csv'
+		covers: 'coverNimes.csv'
+		at: #ninety.
+	self initAgents
+]
+
+{ #category : 'instance creation' }
+BBModel >> initPlotsData: someRows [
+
+	someRows do: [ :row |
+			(self plotForRow: row)
+				isRemoved: false;
+				natura: (row at: 'natura') = 'true';
+				administrativeName: (row at: 'administrativeTerritory');
+				cityName: (row at: 'cityTerritory');
+				huntingUnitName: (row at: 'huntingUnit');
+				placeName: (row at: 'placeName');
+				humanPopDensity: (row at: 'humanPopDensity');
+				livingStandard: (row at: 'livingStandard');
+				edgeN: (row at: 'edgeN');
+				edgeNE: (row at: 'edgeNE');
+				edgeSE: (row at: 'edgeSE');
+				edgeS: (row at: 'edgeS');
+				edgeSW: (row at: 'edgeSW');
+				edgeNW: (row at: 'edgeNW') ]
+]
+
+{ #category : 'init' }
+BBModel >> initPopBoars [
+	"No boars on a plot that is mainly town, or next to one; elsewhere 2 % of the capacity of its forest and 1 % of that of its open land"
+
+	self plots do: [ :p |
+			| popBoar urban |
+			popBoar := self newEntity: BBPopBoar locatedAt: p.
+			urban := (p neighbours copyWith: p) anySatisfy: [ :each |
+					         each currentMainCover = #City or: [
+						         each currentMainCover = #IndusZone ] ].
+			popBoar boars: (urban
+					 ifTrue: [ 0 ]
+					 ifFalse: [ p cover historicalBoarSuitability * BBCover k ]).
+			popBoar previousSize: popBoar boars.
+			p popBoar: popBoar ]
+]
+
+{ #category : 'init' }
+BBModel >> initPopBoarsExample [
+
+	self plots do: [ :p |
+			| popBoar |
+			popBoar := self newEntity: BBPopBoar locatedAt: p.
+			popBoar boars: (p id = 5
+					 ifTrue: [ 20 ]
+					 ifFalse: [ 0 ]).
+			popBoar previousSize: popBoar boars.
+			p popBoar: popBoar ]
+]
+
+{ #category : 'init' }
+BBModel >> initSpaceFromPlots: aPlotFile covers: aCoverFile at: horizon [
+	"The plots, their covers in the year of horizon, the territories and the arcs"
+
+	self createPlotsFromFile: aPlotFile.
+	self createCoversFromFile: aCoverFile at: horizon.
+	self createCityTerritories.
+	self createAdministrativeTerritories.
+	self createHuntingUnits.
+	self initArcs
+]
+
+{ #category : 'init' }
+BBModel >> initWasteAndFeeding [
+
+	self plots do: [ :p |
+			p initWasteAccessibility: p initialWasteAccessibility.
+			p wasteAccessibility: p initWasteAccessibility.
+			p initFeedingIntensity: p initialFeedingIntensity.
+			p feedingIntensity: p initFeedingIntensity ]
+]
+
+{ #category : 'instance creation' }
+BBModel >> initializeAgricultureFor: cover fromData: aRow [
+
+	cover agriComposition: (Dictionary new
+			 at: #wine put: (self numberIn: aRow at: 'wine');
+			 at: #grain put: (self numberIn: aRow at: 'grain');
+			 at: #vegetables put: (self numberIn: aRow at: 'vegetable');
+			 yourself)
+]
+
+{ #category : 'instance creation' }
+BBModel >> initializeCoverHistory: cover fromData: aRow [
+
+	BBCover coverHorizons do: [ :each |
+			| fractions |
+			fractions := cover history at: each key put: Dictionary new.
+			BBCover coverTypes do: [ :type |
+					fractions
+						at: type
+						put: (self numberIn: aRow at: 'cover' , type , '_' , each value) ] ]
+]
+
+{ #category : 'instance creation' }
+BBModel >> initializeCurrentCover: cover forPlot: plot horizon: horizon [
+
+	cover currentCover: (cover history at: horizon) copy.
+	plot currentMainCover: (cover mainCoverFor: horizon)
+]
+
+{ #category : 'instance creation' }
+BBModel >> initializeUrbanVegetationFor: cover fromData: aRow [
+
+	cover initVegetIndex: (self numberIn: aRow at: 'vegetIndex').
+	cover vegetIndex: cover initVegetIndex
+]
+
+{ #category : 'steps' }
+BBModel >> localHuntingGroupsActions: t [
+
+	self askInOrder: BBLocalHuntingGroup toDo: [ :lhg |
+			lhg huntingCapacity: lhg managedTerritory potentialPlotsHunt size.
+			lhg updateDrivenHuntsAt: t ]
+]
+
+{ #category : 'init' }
+BBModel >> maxFarmersPerPlot [
+
+	^ 3
 ]
 
 { #category : 'probes' }
-BBModel >> meanBrushcuttingCampaigns [
+BBModel >> meanFeedingPolicyLevel [
 
 	<probe>
-	^ self
-		  mean: [ :each | each brushcuttingCampaigns ]
-		  over: (self allEntitiesOfClass: BBCity)
+	^ self meanOfCities: #feedingPolicy
 ]
 
 { #category : 'probes' }
-BBModel >> meanFarmerDamage [
+BBModel >> meanNbBrushcuttingCampaigns [
 
 	<probe>
-	^ self
-		  mean: [ :each | each damage ]
-		  over: (self allEntitiesOfClass: BBFarmer)
+	^ self meanOfCities: #nbBrushcuttingCampaigns
 ]
 
 { #category : 'probes' }
-BBModel >> meanFeedingPolicy [
+BBModel >> meanNeighborhoodAssoSatisfaction [
 
 	<probe>
-	^ self
-		  mean: [ :each | each feedingPolicy ]
-		  over: (self allEntitiesOfClass: BBCity)
+	| assos |
+	assos := self @@ BBNeighborhoodAsso.
+	assos isEmpty ifTrue: [ ^ 0 ].
+	^ (assos inject: 0 into: [ :sum :a | sum + a satisfaction ])
+	  / assos size
 ]
 
 { #category : 'probes' }
-BBModel >> meanGrowthRate [
+BBModel >> meanOfCities: aSelector [
+
+	| cities |
+	cities := self @@ BBCity.
+	cities isEmpty ifTrue: [ ^ 0 ].
+	^ (cities inject: 0 into: [ :sum :c | sum + (c perform: aSelector) ])
+	  / cities size
+]
+
+{ #category : 'probes' }
+BBModel >> meanR [
 	"The mean growth rate of the plots where boars can grow"
 
 	<probe>
-	^ self
-		  mean: [ :each | each ]
-		  over:
-			  ((self cells collect: [ :each | each growthRate ]) select: [
-				   :each | each > 0 ])
+	| rs |
+	rs := (self plots collect: [ :p | p cover growthPotential ]) select: [
+		      :r | r > 0 ].
+	rs isEmpty ifTrue: [ ^ 0 ].
+	^ (rs inject: 0 into: [ :sum :r | sum + r ]) / rs size
 ]
 
 { #category : 'probes' }
-BBModel >> meanSatisfaction [
+BBModel >> meanWastePolicyLevel [
 
 	<probe>
-	^ self
-		  mean: [ :each | each satisfaction ]
-		  over: (self allEntitiesOfClass: BBAssociation)
+	^ self meanOfCities: #wastePolicy
+]
+
+{ #category : 'init' }
+BBModel >> minActivityProp [
+
+	^ 0.05
 ]
 
 { #category : 'probes' }
-BBModel >> meanWastePolicy [
+BBModel >> montferrierPopBoarSize [
 
 	<probe>
-	^ self
-		  mean: [ :each | each wastePolicy ]
-		  over: (self allEntitiesOfClass: BBCity)
+	^ self popBoarSizeOfPlotsWithIds: #( 131 132 156 )
 ]
 
-{ #category : 'initialization' }
-BBModel >> nodeAt: aCorner of: aPlot in: someNodes [
-	"Answer the node at a corner of aPlot, creating it on aPlot if no plot around that corner has it yet. someNodes holds the nodes by their position on the grid"
+{ #category : 'probes' }
+BBModel >> mossonPopBoarSize [
 
-	| position |
-	position := BBPlot cornerPositions at: aCorner.
-	^ someNodes
-		  at: ((self spaceModel neighbourhoodConfiguration
-				    gridPositionOf: aPlot
-				    at: position) roundTo: 0.01)
-		  ifAbsentPut: [
-				  (self newEntity: BBNode locatedAt: aPlot)
-					  positionInCell: position;
-					  yourself ]
+	<probe>
+	^ self popBoarSizeOfPlotsWithIds: #( 203 226 227 )
 ]
 
-{ #category : 'hunting' }
-BBModel >> organizeHuntsIn: aYear [
+{ #category : 'probes' }
+BBModel >> nbDriven [
 
-	self askInOrder: BBHuntingGroup toDo: [ :each |
-		each organizeHuntsIn: aYear ]
+	<probe>
+	^ (self @@ BBDriven) size
+]
+
+{ #category : 'init' }
+BBModel >> nbFarmersForAgriProp: agriProp [
+
+	^ 1 + (agriProp * (self maxFarmersPerPlot - 1)) floor
+]
+
+{ #category : 'instance creation' }
+BBModel >> numberIn: aRow at: aColumnName [
+	"A number of a cover table, written with a decimal comma. An empty field is 0"
+
+	| text |
+	text := aRow at: aColumnName.
+	text isEmpty ifTrue: [ ^ 0 ].
+	^ (text copyReplaceAll: ',' with: '.') asNumber
+]
+
+{ #category : 'perspectives' }
+BBModel >> perspectiveBoarChange [
+
+	<perspective>
+	^ (self perspectiveOnPlots: #aspectEPopBoarSizeChange:)
+		  name: 'Change of boars';
+		  yourself
 ]
 
 { #category : 'perspectives' }
 BBModel >> perspectiveBoars [
-	"Where are the boars? Their number on each plot, with the hunts, stands and traps that kill them"
 
 	<perspective>
-	^ CMPerspective new
-		  show: BBPlot as: #aspectBoars:;
-		  hide: BBFarmer;
-		  hide: BBAssociation;
-		  yourself
-]
-
-{ #category : 'perspectives' }
-BBModel >> perspectiveFarming [
-	"How do farmers protect their crops? Farmland, the fences of each farmer, and their stands"
-
-	<perspective>
-	^ CMPerspective new
-		  show: BBPlot as: #aspectFarmland:;
-		  show: BBFarmer as: #aspectFences:;
-		  hide: BBDrivenHunt;
-		  hide: BBTrapping;
-		  hide: BBAssociation;
+	^ (self perspectiveOnPlots: #aspectDPopBoar:)
+		  name: 'Boars';
 		  yourself
 ]
 
 { #category : 'perspectives' }
 BBModel >> perspectiveHabitat [
-	"Where can boars live? The carrying capacity of each plot"
 
 	<perspective>
-	^ CMPerspective new
-		  show: BBPlot as: #aspectCarryingCapacity:;
-		  hide: BBFarmer;
-		  hide: BBAssociation;
-		  hide: BBRegulation;
+	^ (self perspectiveOnPlots: #aspectFSaturation:)
+		  name: 'Saturation';
 		  yourself
 ]
 
 { #category : 'perspectives' }
 BBModel >> perspectiveHunting [
-	"Who hunts where? Hunting units, with each hunt, stand or trap in the color of its organizer"
+	"The boars, with the driven hunts, stands and traps of the year"
 
 	<perspective>
-	^ CMPerspective new
-		  show: BBPlot as: #aspectHuntingUnit:;
-		  show: BBRegulation as: #aspectOrganizer:;
-		  hide: BBFarmer;
-		  hide: BBAssociation;
+	^ (self perspectiveOnPlots: #aspectDPopBoar:)
+		  show: BBRegulation;
+		  name: 'Hunting';
 		  yourself
 ]
 
 { #category : 'perspectives' }
 BBModel >> perspectiveLandCover [
-	"What is the landscape? The main land cover of each plot, with roads, highways and rivers"
 
 	<perspective>
-	^ CMPerspective new
-		  show: BBPlot as: #aspectDefault:;
-		  hide: BBFarmer;
-		  hide: BBAssociation;
-		  hide: BBRegulation;
+	^ (self perspectiveOnPlots: #aspectACover:)
+		  name: 'Land cover';
 		  yourself
 ]
 
 { #category : 'perspectives' }
-BBModel >> perspectiveTerritories [
-	"Who manages what? Municipalities, with the borders of all territories"
+BBModel >> perspectiveOnPlots: anAspectSelector [
+	"Show the plots with an aspect, and hide the people and the boar populations who live on them"
 
-	<perspective>
 	^ CMPerspective new
-		  show: BBPlot as: #aspectMunicipality:;
-		  show: BBTerritory as: #aspectBorder:;
+		  show: BBPlot as: anAspectSelector;
+		  hide: BBPopBoar;
 		  hide: BBFarmer;
-		  hide: BBAssociation;
+		  hide: BBNeighborhoodAsso;
 		  hide: BBRegulation;
+		  hide: BBDDTMRegulation;
 		  yourself
 ]
 
 { #category : 'perspectives' }
 BBModel >> perspectiveTowns [
-	"Are residents satisfied, and what do their cities do? Waste policies, and the satisfaction of each association"
 
 	<perspective>
-	^ CMPerspective new
-		  show: BBPlot as: #aspectWastePolicy:;
-		  hide: BBFarmer;
-		  hide: BBRegulation;
+	^ (self perspectiveOnPlots: #aspectDPopBoarCity:)
+		  name: 'Urban boars';
 		  yourself
 ]
 
-{ #category : 'private' }
-BBModel >> plotInRow: aRow [
-	"Answer the plot that a row of the plot or cover table describes"
+{ #category : 'instance creation' }
+BBModel >> plotForRow: aRow [
 
 	^ self
 		  cellAt: (aRow at: 'rowIndex') asNumber
 		  at: (aRow at: 'colIndex') asNumber
 ]
 
-{ #category : 'farming' }
-BBModel >> protectCrops [
-	"Farmers ask the hunting federation for temporary fences, which it gives the most damaged first. Then those without temporary fences may install permanent ones, those under heavy pressure hunt on their plot, and those who cannot ask the State services"
+{ #category : 'instance creation' }
+BBModel >> plots [
+	"The plots of the landscape, without the cells of the grid that are not part of it"
 
-	| farmers |
-	farmers := self allEntitiesOfClass: BBFarmer.
-	self askInOrder: farmers toDo: #removeTemporaryFences.
-	self huntingFederation grantTemporaryFencesTo:
-		(farmers select: [ :each | each needsTemporaryFences ]).
-	self askInOrder: farmers toDo: [ :each |
-			each considerPermanentFences.
-			each considerStand.
-			each considerAskingTheDDTM ]
+	^ self cells reject: [ :each | each isRemoved ]
 ]
 
-{ #category : 'hunting' }
-BBModel >> removeOneYearRegulations [
-	"Stands, traps and the hunts of the State services last one year. Hunting groups keep their hunts"
+{ #category : 'steps' }
+BBModel >> popBoarDensityMovement [
 
-	self askInOrder: BBRegulation satisfying: #lastsOneYear toDo: #die
+	self popBoarMovement: #density
 ]
 
-{ #category : 'hunting' }
-BBModel >> requestInterventions [
+{ #category : 'steps' }
+BBModel >> popBoarHuntingMovement [
 
-	self askInOrder: BBCity toDo: [ :each |
-		each requestInterventions ]
+	self popBoarMovement: #hunting
 ]
 
-{ #category : 'boars' }
-BBModel >> resetRoadCollisions [
+{ #category : 'steps' }
+BBModel >> popBoarMovement: pressure [
+	"All populations compute where their boars go from the same state, then all apply the flows"
 
-	self askInOrder: BBRoad toDo: [ :each | each resetCollisions ]
+	self askInOrder: BBPopBoar toDo: [ :pb |
+			pb
+				nbArriving: 0;
+				nbLeaving: 0 ].
+	self askInOrder: BBPopBoar toDo: [ :pb | pb repartition: pressure ].
+	self askInOrder: BBPopBoar toDo: #dispersion
 ]
 
-{ #category : 'boars' }
-BBModel >> roadCollisions [
-	"The number of boars killed by cars this year"
+{ #category : 'probes' }
+BBModel >> popBoarSize [
 
-	^ (self allEntitiesOfClass: BBRoad)
+	<probe>
+	^ self @@ BBPopBoar inject: 0 into: [ :sum :pb | sum + pb boars ]
+]
+
+{ #category : 'probes' }
+BBModel >> popBoarSizeOfPlotsWithIds: someIds [
+
+	^ (self plots select: [ :p | someIds includes: p id ])
 		  inject: 0
-		  into: [ :sum :each | sum + each collisions ]
+		  into: [ :sum :p | sum + p popBoarSize ]
+]
+
+{ #category : 'steps' }
+BBModel >> popBoarsGrowth [
+
+	self askInOrder: BBPopBoar toDo: #updatePreviousSize.
+	self askInOrder: BBPopBoar toDo: #growth
+]
+
+{ #category : 'steps' }
+BBModel >> removeLastYearRegulations [
+	"Remove the traps, stands, driven hunts and marks of the State services of last year, and reset the collisions and the requests of cities. The driven hunts of hunting groups stay"
+
+	self @@ BBTrapping do: [ :each | each die ].
+	self @@ BBDriven do: [ :each |
+		(each organizer isKindOf: BBLocalHuntingGroup) ifFalse: [ each die ] ].
+	self @@ BBStand do: [ :each | each die ].
+	self @@ BBDDTMRegulation do: [ :each | each die ].
+	self @@ BBRoad do: [ :r | r collision: 0 ].
+	self @@ BBDDTM do: [ :ddtm | ddtm cityRequest: OrderedCollection new ]
+]
+
+{ #category : 'probes' }
+BBModel >> roadCollision [
+	"The boars killed by cars this year"
+
+	<probe>
+	^ self @@ BBRoad inject: 0 into: [ :sum :r | sum + r collision ]
+]
+
+{ #category : 'steps' }
+BBModel >> setCoversToHorizon: horizonKey [
+
+	self plots do: [ :p |
+		p cover currentCover: (p cover history at: horizonKey) copy ]
 ]
 
 { #category : 'control' }
-BBModel >> step [
-	"One year. People take action against boars from 2019"
+BBModel >> stepEvolutionFrom90 [
+	"One year, from 1991 (time step 1) to 2028 (time step 38)"
 
 	<control>
-	self removeOneYearRegulations.
-	self resetRoadCollisions.
-	self updateAcorns.
-	self applyScenariosIn: self year.
-	self
-		askInOrder: self cells
-		toDo: [ :each | each changeLandCoverIn: self year ].
-	self growBoars.
-	self disperseBoarsByDensity.
-	self assessSatisfaction.
-	self assessDamage.
-	self year > 2018 ifTrue: [
+	| t |
+	t := self currentTimeStep.
+	t > 38 ifTrue: [
+			self error:
+				'The acorn series ends in 2028: the model cannot go beyond time step 38' ].
+	self removeLastYearRegulations.
+	self coverEvolution: t.
+	self popBoarsGrowth.
+	self popBoarDensityMovement.
+	self askInOrder: BBNeighborhoodAsso toDo: [ :nA |
+			nA setSatisfaction.
+			nA updateSatisfactionHistory ].
+	t > 28 ifTrue: [
 			self applyCityPolicies.
-			self requestInterventions.
-			self protectCrops.
-			self ddtm intervene ].
-	self organizeHuntsIn: self year.
-	self huntBoars.
-	self killBoarsOnRoads.
-	self disperseBoarsByHunting
+			self askInOrder: BBCity toDo: #requestHuntDDTM.
+			self ddtmActions ].
+	activeDrivens := self @@ BBDriven.
+	self localHuntingGroupsActions: t.
+	self boarMortality.
+	self popBoarHuntingMovement
 ]
 
-{ #category : 'private' }
+{ #category : 'control' }
+BBModel >> stepExample [
+	"One year of the example landscape: growth, dispersal and deaths, with constant land cover and acorns"
+
+	<control>
+	self @@ BBRoad do: [ :r | r collision: 0 ].
+	self popBoarsGrowth.
+	self popBoarDensityMovement.
+	activeDrivens := self @@ BBDriven.
+	self boarMortality.
+	self popBoarHuntingMovement
+]
+
+{ #category : 'instance creation' }
 BBModel >> tableNamed: aFileName [
-	"Read a table of the data folder, whose columns are separated by semicolons, as one dictionary per row from the column names to the texts of the row"
+	"The rows of a table of my data folder, separated by semicolons, as Dictionaries from column names to texts"
 
 	| lines columnNames |
-	lines := (self folder / 'data' / aFileName) contents lines.
+	lines := (self folder / 'data' / aFileName) contents lines reject: [
+		         :each | each isEmpty ].
 	columnNames := lines first splitOn: $;.
 	^ lines allButFirst collect: [ :line |
 			  (columnNames
@@ -976,37 +975,52 @@ BBModel >> tableNamed: aFileName [
 				   collect: [ :name :text | name -> text ]) asDictionary ]
 ]
 
-{ #category : 'boars' }
-BBModel >> totalBoars [
-
-	^ self cells sum: [ :each | each boars ]
-]
-
 { #category : 'probes' }
-BBModel >> totalCarryingCapacity [
+BBModel >> totalK [
 
 	<probe>
-	^ self cells
+	^ self plots
 		  inject: 0
-		  into: [ :sum :each | sum + each carryingCapacity ]
+		  into: [ :sum :p | sum + p cover carryingCapacity ]
 ]
 
-{ #category : 'acorns' }
-BBModel >> updateAcorns [
+{ #category : 'steps' }
+BBModel >> updateHorizonsFor: t [
 
-	acornAvailability := self acornSeries at: self currentTimeStep + 1
+	self horizonTransitions
+		at: t
+		ifPresent: [ :horizon | self setCoversToHorizon: horizon ]
 ]
 
 { #category : 'probes' }
-BBModel >> urbanBoars [
+BBModel >> urbanPopBoarSize [
+	"The boars living in the towns of all plots, in proportion to the capacity towns add to each plot"
 
 	<probe>
-	^ self cells sum: [ :each | each urbanBoars ]
+	^ self plots inject: 0 into: [ :sum :p |
+			  | potential |
+			  potential := p cover habitatPotential.
+			  potential > 0
+				  ifTrue: [
+						  sum + (p popBoarSize
+						   *
+						   (p cover
+							    valueFor: #K
+							    base: (p cover relativeKFor: #City)
+							    cover: #City) / potential) ]
+				  ifFalse: [ sum ] ]
 ]
 
-{ #category : 'acorns' }
-BBModel >> year [
-	"The year of the current step: the simulation starts in 1990"
+{ #category : 'probes' }
+BBModel >> urbanPopBoarSizeCorrected [
+	"The urban boars per unit of town surface"
 
-	^ 1990 + self currentTimeStep
+	<probe>
+	| cityArea |
+	cityArea := self plots
+		            inject: 0
+		            into: [ :sum :p |
+		            sum + (p cover currentCover at: #City) ].
+	cityArea = 0 ifTrue: [ ^ 0 ].
+	^ self urbanPopBoarSize / cityArea
 ]

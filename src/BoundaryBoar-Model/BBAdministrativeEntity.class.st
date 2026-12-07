@@ -1,87 +1,101 @@
 "
-I am an inter-municipal body, such as Montpellier Méditerranée Métropole, which can ban hunting in all my cities, or have them follow each other's waste and feeding policies. By default I do neither: both are scenarios, as in the original model.
+I am an inter-municipal body, such as Montpellier Méditerranée Métropole. I can forbid hunting in all my cities, and coordinate their waste and feeding policies.
 
 ## Responsibility:
 
-- Ban hunting in my cities when I ban it.
-- Keep my cities within one quarter of the most advanced waste and feeding policies when I coordinate them.
+- Know whether hunting is allowed on my territory, and whether I coordinate the policies of my cities.
+- Forbid hunting in my cities that still allow it, when I forbid it.
+- When I coordinate, raise the policy of each of my cities to at most one level below the highest.
 
 ## Collaborators:
 
-- `BBAdministrativeTerritory`: my territory, whose plots belong to my cities.
-- `BBCity`: my cities.
+- `BBAdministrativeTerritory`: the territory I manage.
+- `BBCity`: the managers of its city territories.
 
 ## Public API and Key Messages
 
-- `banHunting` and `coordinatePolicies` turn the scenarios on; `applyPolicies` applies them every year from 2019.
-- `cities` answers my cities.
+- `applyHuntingPolicy`, `coordinatePolicy:setter:`.
+- `huntingAllowed:` and `coordination:` are set by hand, by inspecting me.
+
+## Internal Representation
+
+- `huntingAllowed` (true) and `coordination` (false): Booleans.
 "
 Class {
 	#name : 'BBAdministrativeEntity',
 	#superclass : 'CMAgent',
 	#instVars : [
-		'territory',
-		'isHuntingAllowed',
-		'coordinatesPolicies'
+		'managedTerritory',
+		'huntingAllowed',
+		'coordination'
 	],
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
 
-{ #category : 'policies' }
-BBAdministrativeEntity >> applyPolicies [
+{ #category : 'control' }
+BBAdministrativeEntity >> applyHuntingPolicy [
+	"My cities that allow hunting take my decision"
 
-	isHuntingAllowed ifFalse: [
-		self cities do: [ :each | each banHunting ] ].
-	coordinatesPolicies ifTrue: [
-			| cities |
-			cities := self cities.
-			cities do: [ :each |
-					each
-						raiseWastePolicyTo:
-							(cities detectMax: [ :city | city wastePolicy ]) wastePolicy
-							- 0.25;
-						raiseFeedingPolicyTo:
-							(cities detectMax: [ :city | city feedingPolicy ])
-								feedingPolicy - 0.25 ] ]
+	managedTerritory components do: [ :c |
+			c manager huntingAllowed ifTrue: [
+				c manager huntingAllowed: huntingAllowed ] ]
 ]
 
-{ #category : 'policies' }
-BBAdministrativeEntity >> banHunting [
-	"Forbid hunting in all my cities, for good"
+{ #category : 'control' }
+BBAdministrativeEntity >> coordinatePolicy: getter setter: setter [
+	"Raise the policy of each of my cities to one level below the highest of them, if it is lower"
 
-	isHuntingAllowed := false
+	| cities max |
+	cities := managedTerritory components.
+	max := (cities collect: [ :ct | ct manager perform: getter ])
+		       inject: -999999
+		       into: [ :m :v | m max: v ].
+	cities do: [ :ct |
+			(ct manager perform: getter) < (max - 0.25) ifTrue: [
+				ct manager perform: setter with: max - 0.25 ] ]
 ]
 
 { #category : 'accessing' }
-BBAdministrativeEntity >> cities [
+BBAdministrativeEntity >> coordination [
 
-	^ (territory components collect: [ :each | each city ]) asIdentitySet
+	^ coordination
 ]
 
-{ #category : 'policies' }
-BBAdministrativeEntity >> coordinatePolicies [
-	"Have my cities follow each other's waste and feeding policies: none may lag more than one quarter behind the most advanced"
+{ #category : 'accessing' }
+BBAdministrativeEntity >> coordination: aBoolean [
 
-	coordinatesPolicies := true
+	coordination := aBoolean
+]
+
+{ #category : 'accessing' }
+BBAdministrativeEntity >> huntingAllowed [
+
+	^ huntingAllowed
+]
+
+{ #category : 'accessing' }
+BBAdministrativeEntity >> huntingAllowed: aBoolean [
+
+	huntingAllowed := aBoolean
 ]
 
 { #category : 'initialization' }
 BBAdministrativeEntity >> initialize [
 
 	super initialize.
-	isHuntingAllowed := true.
-	coordinatesPolicies := false
+	huntingAllowed := true.
+	coordination := false
 ]
 
 { #category : 'accessing' }
-BBAdministrativeEntity >> territory [
+BBAdministrativeEntity >> managedTerritory [
 
-	^ territory
+	^ managedTerritory
 ]
 
-{ #category : 'initialization' }
-BBAdministrativeEntity >> territory: anAdministrativeTerritory [
+{ #category : 'accessing' }
+BBAdministrativeEntity >> managedTerritory: anAdministrativeTerritory [
 
-	territory := anAdministrativeTerritory
+	managedTerritory := anAdministrativeTerritory
 ]

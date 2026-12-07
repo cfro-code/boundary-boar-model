@@ -7,11 +7,13 @@ Class {
 
 { #category : 'baselines' }
 BaselineOfBoundaryBoar >> baseline: spec [
+
 	<baseline>
 	spec for: #common do: [
-		spec
-			package: 'BoundaryBoar-Model';
-			package: 'BoundaryBoar-Tests' with: [ spec requires: #( 'BoundaryBoar-Model' ) ] ]
+			spec
+				package: 'BoundaryBoar-Model';
+				package: 'BoundaryBoar-Tests'
+				with: [ spec requires: #( 'BoundaryBoar-Model' ) ] ]
 ]
 
 { #category : 'baselines' }

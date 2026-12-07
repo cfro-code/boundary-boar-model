@@ -1,38 +1,44 @@
 "
-I am a fenced highway on the edge between two plots: no boar crosses me. See `BBLinearFeature`.
+I am a highway on the edge between two plots. No boar crosses me.
+
+## Responsibility:
+
+- Stop every boar that tries to cross my edge (my `permeability` is 0).
+- Know that my ends are `BBHighwayNode`s.
+- Be found by the plots of my edge under `#Highway`.
+
+## Collaborators:
+
+- `BBPopBoar`: its dispersing boars are stopped by me.
+- `BBHighwayNode`: my ends.
+
+## Public API and Key Messages
+
+- Class-side parameter `permeability` (0).
 "
 Class {
 	#name : 'BBHighway',
-	#superclass : 'BBLinearFeature',
+	#superclass : 'BBArc',
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
 
 { #category : 'accessing' }
-BBHighway class >> crossingOrder [
+BBHighway class >> arcType [
 
-	^ 1
+	^ #Highway
 ]
 
 { #category : 'accessing' }
-BBHighway class >> letter [
+BBHighway class >> nodeType [
 
-	^ $H
+	^ BBHighwayNode
 ]
 
-{ #category : 'aspects' }
-BBHighway >> aspectDefault: look [
+{ #category : 'accessing' }
+BBHighway class >> permeability [
+	"The share of dispersing boars that cross a highway"
 
-	<aspect>
-	super aspectDefault: look.
-	look
-		color: Color black;
-		thickness: 0.12
-]
-
-{ #category : 'crossing' }
-BBHighway >> permeability [
-	"Highways are fenced: no boar crosses them"
-
-	^ 0
+	<parameterFloatMin: 0 max: 1 default: 0>
+	^ permeability
 ]

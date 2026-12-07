@@ -1,131 +1,121 @@
 "
-I am a road on the edge between two plots. Half the boars that meet me cross me, and cars kill 5 % of those. Every year, cars also kill 0.5 % of the boars living on the plot I belong to, the one with the lower id. I count the boars killed this year. See `BBLinearFeature`.
+I am a road on the edge between two plots. I stop half of the boars that try to cross me, kill some of those that cross, and kill some of the boars that live beside me on both sides.
 
-```
-road cross: 10. ""4.75""
-road collisions. ""0.25""
-```
+## Responsibility:
+
+- Let through a share of the dispersing boars (`permeability`).
+- Count the boars killed by cars in the year, while crossing or living beside me (`collision`).
+- Know the mortality of crossing boars and of boars living beside me.
+
+## Collaborators:
+
+- `BBPopBoar`: asks me while its boars cross (`mortalityDispersion`) and each year for those living beside me (`mortalityNeighbors`), and adds the dead to my `collision`.
+- `BBModel`: resets my `collision` at the start of each year and sums it in its probe `roadCollision`.
+- `BBRoadNode`: my ends.
+
+## Public API and Key Messages
+
+- `collision`, `mortalityDispersion`, `mortalityNeighbors`.
+- Class-side parameters `permeability` (0.5), `mortalityDispersion` (0.05) and `mortalityNeighbors` (0.005).
+
+## Internal Representation
+
+- `collision`: a Float, the boars killed in the year.
+- `mortalityDispersion`, `mortalityNeighbors`: Floats set from my class-side parameters.
 "
 Class {
 	#name : 'BBRoad',
-	#superclass : 'BBLinearFeature',
+	#superclass : 'BBArc',
 	#instVars : [
-		'collisions'
+		'collision',
+		'mortalityDispersion',
+		'mortalityNeighbors'
 	],
 	#classInstVars : [
-		'crossingMortality',
-		'residentMortality'
+		'mortalityDispersion',
+		'mortalityNeighbors'
 	],
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
 
 { #category : 'accessing' }
-BBRoad class >> crossingMortality [
-	"The share of the boars crossing a road that are killed by cars"
+BBRoad class >> arcType [
+
+	^ #Road
+]
+
+{ #category : 'parameters' }
+BBRoad class >> mortalityDispersion [
+	"The share of the boars crossing a road that cars kill"
 
 	<parameterFloatMin: 0 max: 1 default: 0.05>
-	^ crossingMortality
+	^ mortalityDispersion
 ]
 
-{ #category : 'accessing' }
-BBRoad class >> crossingMortality: aNumber [
+{ #category : 'parameters' }
+BBRoad class >> mortalityDispersion: aNumber [
 
-	crossingMortality := aNumber
+	mortalityDispersion := aNumber
 ]
 
-{ #category : 'accessing' }
-BBRoad class >> crossingOrder [
-
-	^ 2
-]
-
-{ #category : 'accessing' }
-BBRoad class >> letter [
-
-	^ $R
-]
-
-{ #category : 'accessing' }
-BBRoad class >> residentMortality [
-	"The yearly share of the boars living beside a road that are killed by cars"
+{ #category : 'parameters' }
+BBRoad class >> mortalityNeighbors [
+	"The share of the boars of a plot that the cars of a road on one of its edges kill each year"
 
 	<parameterFloatMin: 0 max: 1 default: 0.005>
-	^ residentMortality
+	^ mortalityNeighbors
+]
+
+{ #category : 'parameters' }
+BBRoad class >> mortalityNeighbors: aNumber [
+
+	mortalityNeighbors := aNumber
 ]
 
 { #category : 'accessing' }
-BBRoad class >> residentMortality: aNumber [
+BBRoad class >> nodeType [
 
-	residentMortality := aNumber
+	^ BBRoadNode
 ]
 
-{ #category : 'aspects' }
-BBRoad >> aspectCollisions: look [
-	"The boars killed by cars on me this year, from grey for none to red for one or more"
+{ #category : 'parameters' }
+BBRoad class >> permeability [
+	"The share of dispersing boars that cross a road"
 
-	<aspect>
-	self aspectDefault: look.
-	look
-		colorBetween: Color lightGray
-		and: Color red
-		forValue: collisions
-		from: 0
-		to: 1
+	<parameterFloatMin: 0 max: 1 default: 0.5>
+	^ permeability
 ]
 
-{ #category : 'aspects' }
-BBRoad >> aspectDefault: look [
+{ #category : 'accessing' }
+BBRoad >> collision [
 
-	<aspect>
-	super aspectDefault: look.
-	look
-		color: (Color fromHexString: '5E5E5E');
-		thickness: 0.06
+	^ collision
 ]
 
-{ #category : 'crossing' }
-BBRoad >> collisions [
-	"The number of boars killed by cars on me this year"
+{ #category : 'accessing' }
+BBRoad >> collision: aNumber [
 
-	^ collisions
+	collision := aNumber
 ]
 
-{ #category : 'crossing' }
-BBRoad >> cross: aNumber [
-	"Some of the boars that cross me are killed by cars"
+{ #category : 'initialization' }
+BBRoad >> initializePermeability [
 
-	| crossing killed |
-	crossing := super cross: aNumber.
-	killed := crossing * self class crossingMortality.
-	collisions := collisions + killed.
-	^ crossing - killed
+	super initializePermeability.
+	collision := 0.
+	mortalityDispersion := self class mortalityDispersion.
+	mortalityNeighbors := self class mortalityNeighbors
 ]
 
-{ #category : 'crossing' }
-BBRoad >> initialize [
+{ #category : 'accessing' }
+BBRoad >> mortalityDispersion [
 
-	super initialize.
-	collisions := 0
+	^ mortalityDispersion
 ]
 
-{ #category : 'crossing' }
-BBRoad >> killResidentsOf: aPlot [
+{ #category : 'accessing' }
+BBRoad >> mortalityNeighbors [
 
-	| killed |
-	killed := aPlot boars * self class residentMortality.
-	collisions := collisions + killed.
-	aPlot boars: aPlot boars - killed
-]
-
-{ #category : 'crossing' }
-BBRoad >> permeability [
-
-	^ 0.5
-]
-
-{ #category : 'crossing' }
-BBRoad >> resetCollisions [
-
-	collisions := 0
+	^ mortalityNeighbors
 ]

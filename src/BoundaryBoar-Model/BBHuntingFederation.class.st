@@ -1,70 +1,42 @@
 "
-I am the hunting federation of the department. Every year from 2019, I give temporary fences to the farmers who ask, the most damaged first, as long as my budget lasts.
+I am the departmental hunting federation, made of the local hunting groups. I take no action in the dynamics of the model.
 
 ## Responsibility:
 
-- Know my budget of fences: those the State pays for, a parameter of my class, and one for every two plots the local hunting groups can hunt.
-- Give temporary fences to the farmers who ask.
+- Know the local hunting groups I federate.
+- Be the place where the actions of the federation will be written.
+- Take no action each year.
 
 ## Collaborators:
 
-- `BBFarmer` asks me for fences.
-- `BBHuntingGroup` tells how many plots it can hunt.
+- `BBLocalHuntingGroup`: my components.
 
 ## Public API and Key Messages
 
-- `fenceBudget` and `grantTemporaryFencesTo: someFarmers`.
+- `components`.
 
-```
-model huntingFederation fenceBudget. ""40 plus half the huntable plots""
-```
+## Internal Representation
 
-### Implementation Points
-
-The hunting groups count their huntable plots when I ask. The original counted them a little earlier, at the previous year's hunts.
+- `components`: the collection of local hunting groups.
 "
 Class {
 	#name : 'BBHuntingFederation',
 	#superclass : 'CMAgent',
-	#classInstVars : [
-		'stateFenceBudget'
+	#instVars : [
+		'components'
 	],
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
 
-{ #category : 'parameters' }
-BBHuntingFederation class >> stateFenceBudget [
-	"The number of temporary fences the State pays for each year"
+{ #category : 'accessing' }
+BBHuntingFederation >> components [
 
-	<parameterIntegerMin: 0 max: 1000 default: 40>
-	^ stateFenceBudget
+	^ components
 ]
 
-{ #category : 'parameters' }
-BBHuntingFederation class >> stateFenceBudget: anInteger [
+{ #category : 'accessing' }
+BBHuntingFederation >> components: someLocalHuntingGroups [
 
-	stateFenceBudget := anInteger
-]
-
-{ #category : 'fences' }
-BBHuntingFederation >> fenceBudget [
-	"Answer the number of temporary fences I can give this year: those the State pays for, and one for every two plots the local hunting groups can hunt"
-
-	^ self class stateFenceBudget
-	  + ((self cormasModel allEntitiesOfClass: BBHuntingGroup)
-			   inject: 0
-			   into: [ :sum :each | sum + each huntingCapacity ]) / 2
-]
-
-{ #category : 'fences' }
-BBHuntingFederation >> grantTemporaryFencesTo: someFarmers [
-	"Give temporary fences to the farmers who asked, the most damaged first, as long as my budget lasts"
-
-	| budget |
-	budget := self fenceBudget.
-	(someFarmers sorted: [ :a :b | a damage >= b damage ]) do: [ :each |
-			budget <= 0 ifTrue: [ ^ self ].
-			each installTemporaryFences.
-			budget := budget - 1 ]
+	components := someLocalHuntingGroups
 ]

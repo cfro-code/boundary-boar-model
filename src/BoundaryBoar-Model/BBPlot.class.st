@@ -1,209 +1,121 @@
 "
-I am a hexagonal plot of the landscape around Montpellier. I know my land cover, the municipality, administrative territory and hunting unit I belong to, and how much anthropogenic food boars find on me.
+I am a hexagonal plot of the landscape. I know who lives and governs on me, how much food people leave to boars, and which roads, highways and rivers lie on my six edges.
 
 ## Responsibility:
 
-- Read my attributes from a row of the plot table: the names of my territories, my human population density and my living standard.
-- Know how accessible household waste is and how much residents feed boars, now and at the start.
-- Know the number of boars I can hold and their growth rate, from my land cover, my anthropogenic food and the acorns of the year.
-- Hold my boars: where they live in 1990, how they grow, and how many leave for my neighbours when I am crowded.
-- Hold my `BBLandCover`, change it every year, and answer the territories I belong to.
+- Know my municipality, inter-municipal body and hunting unit, by name and as territories, and the people on me: my neighbourhood association, farmers, regulations.
+- Know the access of boars to household waste and their feeding by residents, now and before any city policy, and how attractive I am to dispersing boars.
+- Create the arcs of my edges from the codes of the plot table, and tell whether I am suitable for boars, for hunting, and huntable.
 
 ## Collaborators:
 
-- `BBModel` creates me from the plot table and gives me my land cover.
-- `BBLandCover` holds the fractions of my area under each type of land cover.
-- `BBCityTerritory`, `BBAdministrativeTerritory` and `BBHuntingUnit` are the territories I belong to.
-- `BBRoad`, `BBHighway` and `BBRiver` lie on my edges: my dispersing boars cross them, and roads kill some of my boars.
+- `BBCover`: my land cover, which gives my carrying capacity and growth rate.
+- `BBPopBoar`: the boars on me.
+- `BBArc`: the roads, highways and rivers on my edges, shared with the neighbour across each edge.
+- `BBCityTerritory`, `BBAdministrativeTerritory`, `BBHuntingUnit`: my territories.
+- `BBNeighborhoodAsso`, `BBDriven`, `BBStand`, `BBTrapping`, `BBFarmer`: the agents located on me.
 
 ## Public API and Key Messages
 
-- `wasteAccessibility` and `feedingIntensity` answer the anthropogenic food on me, between 0 and 1.
-- `carryingCapacity` and `growthRate` answer K and r, from `habitatQuality` and `habitatPotential`.
-- `boars` answers the number of boars on me, `saturation` how full I am, and `grow` makes them grow for a year.
-- `densityDispersers`, `sendDispersers:` and `settleDispersers` move boars to my neighbours, as `BBModel` orders.
-- `isHuntable` answers whether hunters may hunt on me: I have a habitat, less than half of me is built up, and my city allows hunting. `regulations` answers the hunts and stands on me.
-- `associations` answers my neighbourhood associations, `urbanSaturation` how full of boars my town is, and `projectedUrbanBoars` how many it will have next year; `limitWasteBy:` and `limitFeedingBy:` apply city policies.
-- `farmers` answers my farmers, `farmlandBoars` how many of my boars live in my farmland, and `maximumFarmlandBoars` how many could.
-- `landCover` answers my land cover.
-- `cityTerritory`, `administrativeTerritory` and `huntingUnit` answer my territories.
-- The weights of density and living standard, and the reference carrying capacity and growth rate, are parameters of my class. The values of each type of land cover are constants of my class.
-- My aspects show my main land cover by default, and K, r, food, urban vegetation and territories.
+- `attractivity`: how much dispersing boars are drawn to me.
+- `isSuitableForBoar`, `isSuitableForHunting`, `isHuntable`.
+- `neighbours` and `neighbourPlotTowards:` answer the neighbouring plots of the landscape.
+- `arcs` maps each direction (`#N`, `#NE`, `#SE`, `#S`, `#SW`, `#NW`) to the arcs of that edge, by type (`#Highway`, `#Road`, `#River`).
+- `initialWasteAccessibility` and `initialFeedingIntensity` compute food from people from my population density, living standard and the coexistence of my association.
 
 ```
-plot := model cellAt: 5 at: 12.
-plot wasteAccessibility. ""0.64 for a semi-dense area with a high living standard""
-plot landCover mainCover. ""#City""
-plot carryingCapacity. ""33 on a pure forest plot with acorns at 0.5""
+plot := model cellAt: 9 at: 12.
+plot cityName. """"'MONTPELLIER'""""
+plot popBoar boars.
+plot cover carryingCapacity.
 ```
 
 ## Internal Representation
 
-- `humanPopDensity` is `#urbanDense`, `#urbanSemiDense`, `#ruralLowToVeryLow` or `#noPop`.
-- `livingStandard` is `#veryLow`, `#low`, `#medium`, `#high`, `#veryHigh` or `#NA`.
-- `initialWasteAccessibility` and `initialFeedingIntensity` are the values before any city policy; `wasteAccessibility` and `feedingIntensity` are the current ones.
-- `cityName`, `administrativeName` and `huntingUnitName` are the names my territories are created from.
-- `features` holds the roads, highways and rivers on my edges.
-- `boars` is a number that need not be whole. `arrivingBoars` and `leavingBoars` add up the boars that move during one dispersal.
-
-### Implementation Points
-
-As in the original model, the initial feeding intensity depends only on the population density: the share of residents who like boars is not known yet when it is computed, because associations do not exist yet. The original also had a grain feeding intensity, always 0, which is left out.
-
-Each type of land cover adds its fraction times its reference value, times one plus the weight of each of its food sources. Urban types are also scaled by the vegetation inside urban fabric. As in the original model, fences do not change K and r: the original gave them weights under names that its formula never looked up.
-
-Boars are a number on each plot, where the original had one population agent per plot. Dispersing boars stopped by a road or a highway leave through the edges that stopped nobody. When every edge stopped some, they are lost, as in the original model.
-
-Unlike the original, boars never go below zero after growth: an overcrowded plot loses all its boars instead.
+- `edgeN` … `edgeNW`: the codes of the plot table, such as `'RW'` for a road and a river.
+- `arcs`: a Dictionary from direction to a Dictionary from arc type to arc.
+- `huntingUnitName`: the name read from the plot table; `huntingUnit`: the territory.
+- `isRemoved`: true for a cell of the grid that is not part of the landscape. Such a cell has no boars and a land cover of nothing, and is never anybody's neighbour.
+- Class side: the weights of population density, living standard and coexistence in waste accessibility and feeding intensity.
 "
 Class {
 	#name : 'BBPlot',
 	#superclass : 'CMCell',
 	#instVars : [
+		'natura',
+		'placeName',
 		'cityName',
+		'cityTerritory',
 		'administrativeName',
+		'administrativeTerritory',
 		'huntingUnitName',
+		'huntingUnit',
 		'humanPopDensity',
 		'livingStandard',
-		'initialWasteAccessibility',
 		'wasteAccessibility',
-		'initialFeedingIntensity',
+		'initWasteAccessibility',
 		'feedingIntensity',
-		'landCover',
-		'boars',
-		'arrivingBoars',
-		'leavingBoars',
-		'features'
+		'initFeedingIntensity',
+		'grainFeedingIntensity',
+		'fenceIntensity',
+		'edgeN',
+		'edgeNE',
+		'edgeSE',
+		'edgeS',
+		'edgeSW',
+		'edgeNW',
+		'arcs',
+		'nbDDTMInterventionCity',
+		'currentMainCover',
+		'cover',
+		'popBoar',
+		'isRemoved'
 	],
 	#classInstVars : [
-		'wasteDensityWeight',
-		'wasteLivingStandardWeight',
-		'feedingDensityWeight',
-		'referenceCarryingCapacity',
-		'referenceGrowthRate',
-		'densityDependence',
-		'maximumDispersalRate',
-		'dispersalSteepness',
-		'shrubEncroachmentRate',
-		'acornDamageReduction',
-		'acornUrbanReduction'
+		'wasteDensityPredictor',
+		'wasteLivingStandardPredictor',
+		'feedingDensityPredictor',
+		'feedingCoexistencePredictor'
 	],
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
 
-{ #category : 'parameters' }
-BBPlot class >> acornDamageReduction [
-	"How much less boars use farmland in a year of full acorn mast"
-
-	<parameterFloatMin: 0 max: 1 default: 0.7>
-	^ acornDamageReduction
-]
-
-{ #category : 'parameters' }
-BBPlot class >> acornDamageReduction: aNumber [
-
-	acornDamageReduction := aNumber
-]
-
-{ #category : 'parameters' }
-BBPlot class >> acornUrbanReduction [
-	"How much less boars come into towns in a year of full acorn mast"
-
-	<parameterFloatMin: 0 max: 1 default: 0.7>
-	^ acornUrbanReduction
-]
-
-{ #category : 'parameters' }
-BBPlot class >> acornUrbanReduction: aNumber [
-
-	acornUrbanReduction := aNumber
-]
-
-{ #category : 'habitat' }
-BBPlot class >> carryingCapacityReferences [
-	"The habitat quality of each type of land cover, before modifiers"
+{ #category : 'accessing' }
+BBPlot class >> cornerNeighbours [
+	"For each of my corners, the two neighbours that share it, with the number of the corner for them"
 
 	^ {
-		  (#Forest -> 1.5).
-		  (#OpenLand -> 0.8).
-		  (#Agri -> 0.4).
-		  (#Wetland -> 0.5).
-		  (#BurntArea -> 0).
-		  (#Sea -> 0).
-		  (#City -> 0.2).
-		  (#IndusZone -> 0.1) } asDictionary
+		  (1 -> {
+			   (#SW -> 5).
+			   (#S -> 3) }).
+		  (2 -> {
+			   (#SW -> 4).
+			   (#NW -> 6) }).
+		  (3 -> {
+			   (#NW -> 5).
+			   (#N -> 1) }).
+		  (4 -> {
+			   (#N -> 6).
+			   (#NE -> 2) }).
+		  (5 -> {
+			   (#NE -> 1).
+			   (#SE -> 3) }).
+		  (6 -> {
+			   (#SE -> 2).
+			   (#S -> 4) }) } asDictionary
 ]
 
-{ #category : 'habitat' }
-BBPlot class >> carryingCapacityWeights [
-	"How much each modifier raises habitat quality when it is 1"
+{ #category : 'accessing' }
+BBPlot class >> directions [
+	"The directions of the edges of a plot, in the order of the columns of the plot table"
 
-	^ {
-		  (#acornAvailability -> 0.2).
-		  (#wasteAccessibility -> 0.5).
-		  (#feedingIntensity -> 0.5) } asDictionary
+	^ #( #N #NE #SE #S #SW #NW )
 ]
 
-{ #category : 'linear features' }
-BBPlot class >> cornerPositions [
-	"The corners of a flat-top hexagon, numbered as in the original model, as positions in the box around the plot, from 0@0 at its top left to 1@1 at its bottom right"
-
-	^ {
-		  (1 -> (0.25 @ 1)).
-		  (2 -> (0 @ 0.5)).
-		  (3 -> (0.25 @ 0)).
-		  (4 -> (0.75 @ 0)).
-		  (5 -> (1 @ 0.5)).
-		  (6 -> (0.75 @ 1)) } asDictionary
-]
-
-{ #category : 'aspects' }
-BBPlot class >> coverColors [
-	"The colors of the types of land cover, as in the figures of the ODD description of the model"
-
-	^ {
-		  (#City -> (Color fromHexString: 'D62728')).
-		  (#IndusZone -> (Color fromHexString: '9467BD')).
-		  (#OpenLand -> (Color fromHexString: '98DF8A')).
-		  (#Forest -> (Color fromHexString: '2C7A2C')).
-		  (#Agri -> (Color fromHexString: 'F1D54B')).
-		  (#Wetland -> (Color fromHexString: '7FD3E8')).
-		  (#Sea -> (Color fromHexString: '1F5FBF')).
-		  (#BurntArea -> (Color fromHexString: '222222')) } asDictionary
-]
-
-{ #category : 'parameters' }
-BBPlot class >> densityDependence [
-	"The theta of theta-logistic growth: the higher, the later crowding slows growth down"
-
-	<parameterFloatMin: 0.1 max: 5 default: 1.5>
-	^ densityDependence
-]
-
-{ #category : 'parameters' }
-BBPlot class >> densityDependence: aNumber [
-
-	densityDependence := aNumber
-]
-
-{ #category : 'parameters' }
-BBPlot class >> dispersalSteepness [
-	"How sharply dispersal rises as a plot fills up: the higher, the more boars wait until their plot is nearly full"
-
-	<parameterFloatMin: 0.1 max: 20 default: 5>
-	^ dispersalSteepness
-]
-
-{ #category : 'parameters' }
-BBPlot class >> dispersalSteepness: aNumber [
-
-	dispersalSteepness := aNumber
-]
-
-{ #category : 'linear features' }
+{ #category : 'accessing' }
 BBPlot class >> edgeCorners [
-	"The two corners of the edge of a plot in each direction of the plot table"
+	"The two corners of my edge in each direction, as in V4"
 
 	^ {
 		  (#N -> #( 3 4 )).
@@ -215,159 +127,71 @@ BBPlot class >> edgeCorners [
 ]
 
 { #category : 'parameters' }
-BBPlot class >> feedingDensityWeight [
+BBPlot class >> feedingCoexistencePredictor [
+	"The weight of the coexistence of residents in feeding intensity"
+
+	<parameterFloatMin: 0 max: 1 default: 0.7>
+	^ feedingCoexistencePredictor
+]
+
+{ #category : 'parameters' }
+BBPlot class >> feedingCoexistencePredictor: aNumber [
+
+	feedingCoexistencePredictor := aNumber
+]
+
+{ #category : 'parameters' }
+BBPlot class >> feedingDensityPredictor [
+	"The weight of population density in feeding intensity"
 
 	<parameterFloatMin: 0 max: 1 default: 0.3>
-	^ feedingDensityWeight
+	^ feedingDensityPredictor
 ]
 
 { #category : 'parameters' }
-BBPlot class >> feedingDensityWeight: aNumber [
+BBPlot class >> feedingDensityPredictor: aNumber [
 
-	feedingDensityWeight := aNumber
+	feedingDensityPredictor := aNumber
 ]
 
-{ #category : 'habitat' }
-BBPlot class >> growthRateReferences [
-	"The habitat potential of each type of land cover, before modifiers"
+{ #category : 'accessing' }
+BBPlot class >> oppositeOf: aDirection [
 
 	^ {
-		  (#Forest -> 1.0).
-		  (#OpenLand -> 0.9).
-		  (#Agri -> 0.9).
-		  (#Wetland -> 0.8).
-		  (#BurntArea -> 0.2).
-		  (#Sea -> 0).
-		  (#City -> 0.7).
-		  (#IndusZone -> 0.5) } asDictionary
-]
-
-{ #category : 'habitat' }
-BBPlot class >> growthRateWeights [
-	"How much each modifier raises habitat potential when it is 1"
-
-	^ {
-		  (#acornAvailability -> 0.5).
-		  (#wasteAccessibility -> 0.15).
-		  (#feedingIntensity -> 0.15) } asDictionary
-]
-
-{ #category : 'boars' }
-BBPlot class >> initialDensities [
-	"The share of the carrying capacity of each type of land cover that boars filled in 1990, before they spread"
-
-	^ {
-		  (#Forest -> 0.02).
-		  (#OpenLand -> 0.01) } asDictionary
+		  (#N -> #S).
+		  (#NE -> #SW).
+		  (#SE -> #NW).
+		  (#S -> #N).
+		  (#SW -> #NE).
+		  (#NW -> #SE) } asDictionary at: aDirection
 ]
 
 { #category : 'parameters' }
-BBPlot class >> maximumDispersalRate [
-	"The share of the boars of a full plot that leave it each year when its neighbours are empty"
-
-	<parameterFloatMin: 0 max: 1 default: 0.1>
-	^ maximumDispersalRate
-]
-
-{ #category : 'parameters' }
-BBPlot class >> maximumDispersalRate: aNumber [
-
-	maximumDispersalRate := aNumber
-]
-
-{ #category : 'habitat' }
-BBPlot class >> modifiers [
-	"The selectors of the food sources that make each type of land cover a better habitat"
-
-	^ {
-		  (#City -> #( #wasteAccessibility #feedingIntensity )).
-		  (#IndusZone -> #( #wasteAccessibility )).
-		  (#OpenLand -> #( #acornAvailability )).
-		  (#Forest -> #( #acornAvailability )).
-		  (#Wetland -> #( #acornAvailability )).
-		  (#Agri -> #( #acornAvailability )).
-		  (#Sea -> #(  )).
-		  (#BurntArea -> #(  )) } asDictionary
-]
-
-{ #category : 'parameters' }
-BBPlot class >> referenceCarryingCapacity [
-	"The number of boars a plot can hold when its habitat quality is 1"
-
-	<parameterFloatMin: 0 max: 100 default: 20>
-	^ referenceCarryingCapacity
-]
-
-{ #category : 'parameters' }
-BBPlot class >> referenceCarryingCapacity: aNumber [
-
-	referenceCarryingCapacity := aNumber
-]
-
-{ #category : 'parameters' }
-BBPlot class >> referenceGrowthRate [
-	"The yearly growth rate of boars on a plot when its habitat potential is 1"
-
-	<parameterFloatMin: 0 max: 2 default: 0.4>
-	^ referenceGrowthRate
-]
-
-{ #category : 'parameters' }
-BBPlot class >> referenceGrowthRate: aNumber [
-
-	referenceGrowthRate := aNumber
-]
-
-{ #category : 'parameters' }
-BBPlot class >> shrubEncroachmentRate [
-	"The share of urban grass that shrubs turn into trees each year from 2018"
-
-	<parameterFloatMin: 0 max: 0.2 default: 0>
-	^ shrubEncroachmentRate
-]
-
-{ #category : 'parameters' }
-BBPlot class >> shrubEncroachmentRate: aNumber [
-
-	shrubEncroachmentRate := aNumber
-]
-
-{ #category : 'parameters' }
-BBPlot class >> wasteDensityWeight [
+BBPlot class >> wasteDensityPredictor [
+	"The weight of population density in waste accessibility"
 
 	<parameterFloatMin: 0 max: 1 default: 0.6>
-	^ wasteDensityWeight
+	^ wasteDensityPredictor
 ]
 
 { #category : 'parameters' }
-BBPlot class >> wasteDensityWeight: aNumber [
+BBPlot class >> wasteDensityPredictor: aNumber [
 
-	wasteDensityWeight := aNumber
+	wasteDensityPredictor := aNumber
 ]
 
 { #category : 'parameters' }
-BBPlot class >> wasteLivingStandardWeight [
+BBPlot class >> wasteLivingStandardPredictor [
+	"The weight of living standard in waste accessibility"
 
 	<parameterFloatMin: 0 max: 1 default: 0.4>
-	^ wasteLivingStandardWeight
+	^ wasteLivingStandardPredictor
 ]
 
 { #category : 'parameters' }
-BBPlot class >> wasteLivingStandardWeight: aNumber [
+BBPlot class >> wasteLivingStandardPredictor: aNumber [
 
-	wasteLivingStandardWeight := aNumber
-]
-
-{ #category : 'habitat' }
-BBPlot >> acornAvailability [
-
-	^ self cormasModel acornAvailability
-]
-
-{ #category : 'linear features' }
-BBPlot >> addFeature: aLinearFeature [
-
-	features add: aLinearFeature
+	wasteLivingStandardPredictor := aNumber
 ]
 
 { #category : 'accessing' }
@@ -377,251 +201,227 @@ BBPlot >> administrativeName [
 ]
 
 { #category : 'accessing' }
+BBPlot >> administrativeName: aString [
+
+	administrativeName := aString
+]
+
+{ #category : 'accessing' }
 BBPlot >> administrativeTerritory [
 
-	^ self getAggregateType: BBAdministrativeTerritory
+	^ administrativeTerritory
 ]
 
-{ #category : 'farming' }
-BBPlot >> agriculturalUseFactor [
-	"Answer how much boars use farmland this year: less when there are many acorns in the woods"
+{ #category : 'accessing' }
+BBPlot >> administrativeTerritory: anAdministrativeTerritory [
 
-	^ 1
-	  -
-	  (self class acornDamageReduction * self acornAvailability squared)
+	administrativeTerritory := anAdministrativeTerritory
 ]
 
-{ #category : 'aspects' }
-BBPlot >> aspectAdministrativeTerritory: look [
+{ #category : 'accessing' }
+BBPlot >> arcs [
 
-	<aspect>
-	look colorGroupedBy: administrativeName
+	^ arcs
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectBoars: look [
+BBPlot >> aspectACover: look [
+	"The main land cover"
 
 	<aspect>
-	look
-		colorShadeOf: (Color fromHexString: '8B4513')
-		forValue: boars
-		from: 0
-		to: 35
+	isRemoved ifTrue: [ ^ look color: Color white ].
+	look color: ({
+			 (#City -> Color red).
+			 (#IndusZone -> Color purple).
+			 (#OpenLand -> Color green).
+			 (#Forest -> Color green muchDarker).
+			 (#Agri -> Color yellow).
+			 (#Wetland -> Color cyan).
+			 (#Sea -> Color blue).
+			 (#BurntArea -> Color black) } asDictionary
+			 at: currentMainCover
+			 ifAbsent: [ Color white ])
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectBrushcutting: look [
-	"How many brush-cutting campaigns my city has run"
+BBPlot >> aspectBVegetCover: look [
+	"The share of forest and open land"
 
 	<aspect>
-	look
-		colorShadeOf: (self class coverColors at: #Forest)
-		forValue: self city brushcuttingCampaigns
-		from: 0
-		to: 5
+	isRemoved ifTrue: [ ^ look color: Color white ].
+	look color: (self
+			 shade:
+			 (cover currentCover at: #Forest)
+			 + (cover currentCover at: #OpenLand)
+			 red: 0.7
+			 green: 0.3
+			 blue: 0.7)
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectCarryingCapacity: look [
+BBPlot >> aspectCForestCover: look [
+	"The share of forest"
 
 	<aspect>
-	look
-		colorShadeOf: Color green
-		forValue: self carryingCapacity
-		from: 0
-		to: 35
+	isRemoved ifTrue: [ ^ look color: Color white ].
+	look color: (self
+			 shade: (cover currentCover at: #Forest)
+			 red: 0.7
+			 green: 0.3
+			 blue: 0.7)
+]
+
+{ #category : 'aspects' }
+BBPlot >> aspectDAgriCover: look [
+	"The share of farmland"
+
+	<aspect>
+	isRemoved ifTrue: [ ^ look color: Color white ].
+	look color: (self
+			 shade: (cover currentCover at: #Agri)
+			 red: 0.3
+			 green: 0.3
+			 blue: 0.7)
+]
+
+{ #category : 'aspects' }
+BBPlot >> aspectDPopBoar: look [
+	"The boars, from 0 to 35"
+
+	<aspect>
+	isRemoved ifTrue: [ ^ look color: Color white ].
+	look color: (self
+			 shade: self popBoarSize / 35
+			 red: 0
+			 green: 1
+			 blue: 1)
+]
+
+{ #category : 'aspects' }
+BBPlot >> aspectDPopBoarCity: look [
+	"The boars in the towns of the plot, from 0 to 5"
+
+	<aspect>
+	(isRemoved or: [ popBoar maxUrbanBoars = 0 ]) ifTrue: [
+		^ look color: Color white ].
+	look color: (self redShade: popBoar urbanBoars / 5)
 ]
 
 { #category : 'aspects' }
 BBPlot >> aspectDefault: look [
-	"The land cover with the largest fraction"
 
 	<aspect>
-	look color: (self class coverColors at: landCover mainCover)
+	self aspectACover: look
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectFarmland: look [
+BBPlot >> aspectEPopBoarSizeChange: look [
+	"The change of the boars in the year, from blue for 5 boars fewer through yellow to red for 5 more"
 
 	<aspect>
-	look
-		colorShadeOf: (Color fromHexString: 'E6A600')
-		forValue: (landCover fractionOf: #Agri)
-		from: 0
-		to: 1
+	| v |
+	isRemoved ifTrue: [ ^ look color: Color white ].
+	v := (popBoar boars - popBoar previousSize / 5 max: -1) min: 1.
+	look color: (v >= 0
+			 ifTrue: [ Color r: 1 g: 1 - v b: 0 ]
+			 ifFalse: [ Color r: 0 g: 1 + v b: 1 ])
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectFeedingIntensity: look [
+BBPlot >> aspectFSaturation: look [
+	"How full of boars the plot is"
 
 	<aspect>
-	look
-		colorShadeOf: Color red
-		forValue: feedingIntensity
-		from: 0
-		to: 1
+	(isRemoved or: [ self isSuitableForBoar not ]) ifTrue: [
+		^ look color: Color white ].
+	look color: (self redShade: popBoar saturation)
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectFeedingPolicy: look [
-	"How much my city has cut the feeding of boars by residents"
+BBPlot >> aspectGWasteCity: look [
+	"The access of boars to waste, in towns"
 
 	<aspect>
-	look
-		colorShadeOf: Color red
-		forValue: self city feedingPolicy
-		from: 0
-		to: 1
+	(isRemoved or: [ self isTown not ]) ifTrue: [
+		^ look color: Color white ].
+	look color: (self redShade: wasteAccessibility)
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectForest: look [
+BBPlot >> aspectHFeedingCity: look [
+	"The feeding of boars by residents, in towns"
 
 	<aspect>
-	look
-		colorShadeOf: (self class coverColors at: #Forest)
-		forValue: (landCover fractionOf: #Forest)
-		from: 0
-		to: 1
+	(isRemoved or: [ self isTown not ]) ifTrue: [
+		^ look color: Color white ].
+	look color: (self redShade: feedingIntensity)
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectGrowthRate: look [
+BBPlot >> aspectIVegetCityScore: look [
+	"The urban vegetation, in towns"
 
 	<aspect>
-	look
-		colorShadeOf: Color blue
-		forValue: self growthRate
-		from: 0
-		to: 0.6
+	(isRemoved or: [ self isTown not ]) ifTrue: [
+		^ look color: Color white ].
+	look color: (self redShade: cover vegetIndex)
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectHuntingUnit: look [
+BBPlot >> aspectJBrushcutting: look [
+	"The brush-cutting campaigns on the plot, from 0 to 5"
 
 	<aspect>
-	look colorGroupedBy: huntingUnitName
+	isRemoved ifTrue: [ ^ look color: Color white ].
+	look color: (self
+			 shade: cover nbOfBrushcutting / 5
+			 red: 0.3
+			 green: 0.3
+			 blue: 0.7)
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectInterventions: look [
-	"How many times the State services intervened on me"
+BBPlot >> aspectKFeedingPolicy: look [
+	"The feeding policy of the city"
 
 	<aspect>
-	look
-		colorShadeOf: Color blue
-		forValue: (self cormasModel ddtm interventionsOn: self)
-		from: 0
-		to: 5
+	isRemoved ifTrue: [ ^ look color: Color white ].
+	look color: (self redShade: cityTerritory manager feedingPolicy)
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectMunicipality: look [
+BBPlot >> aspectLWastePolicy: look [
+	"The waste policy of the city"
 
 	<aspect>
-	look colorGroupedBy: cityName
+	isRemoved ifTrue: [ ^ look color: Color white ].
+	look color: (self redShade: cityTerritory manager wastePolicy)
 ]
 
 { #category : 'aspects' }
-BBPlot >> aspectSaturation: look [
-	"How full of boars I am, from white when I am empty to red when I am full, and grey when I have no habitat"
+BBPlot >> aspectMNbDDTMInterventionCity: look [
+	"The interventions of the State services asked by the city, from 0 to 5"
 
 	<aspect>
-	self carryingCapacity > 0
-		ifTrue: [
-				look
-					colorBetween: Color white
-					and: Color red
-					forValue: self saturation
-					from: 0
-					to: 1 ]
-		ifFalse: [ look color: Color veryLightGray ]
+	isRemoved ifTrue: [ ^ look color: Color white ].
+	look color: (self redShade: nbDDTMInterventionCity / 5)
 ]
 
-{ #category : 'aspects' }
-BBPlot >> aspectUrbanVegetation: look [
-	"How much the vegetation inside urban fabric makes it a habitat, on plots with some city"
+{ #category : 'people' }
+BBPlot >> association [
+	"My neighbourhood association, or nil"
 
-	<aspect>
-	(landCover fractionOf: #City) > 0
-		ifTrue: [
-				look
-					colorShadeOf: (self class coverColors at: #Forest)
-					forValue: landCover urbanVegetationScore
-					from: 0
-					to: 1 ]
-		ifFalse: [ look color: Color veryLightGray ]
+	^ (self occupantsOfClass: BBNeighborhoodAsso)
+		  ifEmpty: [ nil ]
+		  ifNotEmpty: [ :assos | assos first ]
 ]
 
-{ #category : 'aspects' }
-BBPlot >> aspectWasteAccessibility: look [
-
-	<aspect>
-	look
-		colorShadeOf: Color orange
-		forValue: wasteAccessibility
-		from: 0
-		to: 1
-]
-
-{ #category : 'aspects' }
-BBPlot >> aspectWastePolicy: look [
-	"How much my city has cut access to household waste"
-
-	<aspect>
-	look
-		colorShadeOf: Color orange
-		forValue: self city wastePolicy
-		from: 0
-		to: 1
-]
-
-{ #category : 'town' }
-BBPlot >> associations [
-
-	^ self occupantsOfClass: BBAssociation
-]
-
-{ #category : 'dispersal' }
+{ #category : 'boars' }
 BBPlot >> attractivity [
-	"Answer how much I attract dispersing boars: the more room I have, the more, and more again if I am on a river"
+	"How much I draw dispersing boars: my free capacity, doubled by a river on one of my edges"
 
-	^ self carryingCapacity * (1 - self saturation)
-	  * (1 + self edgeAttractivity)
-]
-
-{ #category : 'boars' }
-BBPlot >> boars [
-	"The number of boars on me, which need not be a whole number"
-
-	^ boars
-]
-
-{ #category : 'boars' }
-BBPlot >> boars: aNumber [
-
-	boars := aNumber
-]
-
-{ #category : 'habitat' }
-BBPlot >> carryingCapacity [
-	"Answer the number of boars I can hold"
-
-	^ self class referenceCarryingCapacity * self habitatQuality
-]
-
-{ #category : 'land cover' }
-BBPlot >> changeLandCoverIn: aYear [
-
-	landCover changeIn: aYear.
-	aYear >= 2018 ifTrue: [
-		landCover encroachShrubsBy: self class shrubEncroachmentRate ]
-]
-
-{ #category : 'hunting' }
-BBPlot >> city [
-
-	^ self cityTerritory city
+	^ cover carryingCapacity * (1 - popBoar saturation)
+	  * (1 + self maxRiverAttractivity)
 ]
 
 { #category : 'accessing' }
@@ -631,167 +431,244 @@ BBPlot >> cityName [
 ]
 
 { #category : 'accessing' }
+BBPlot >> cityName: aString [
+
+	cityName := aString
+]
+
+{ #category : 'accessing' }
 BBPlot >> cityTerritory [
 
-	^ self getAggregateType: BBCityTerritory
+	^ cityTerritory
 ]
 
-{ #category : 'dispersal' }
-BBPlot >> densityDispersalRate [
+{ #category : 'accessing' }
+BBPlot >> cityTerritory: aCityTerritory [
 
-	| steepness |
-	steepness := self class dispersalSteepness.
-	^ self class maximumDispersalRate
-	  * ((steepness * self saturation) exp - 1) / (steepness exp - 1)
+	cityTerritory := aCityTerritory
 ]
 
-{ #category : 'dispersal' }
-BBPlot >> densityDispersers [
-	"Answer how many boars leave me because I am crowded: more the fuller I am, and the emptier my neighbours are"
+{ #category : 'accessing' }
+BBPlot >> cover [
 
-	^ boars * self densityDispersalRate * self meanVacancyOfNeighbours
-		  min: boars
+	^ cover
 ]
 
-{ #category : 'linear features' }
-BBPlot >> edgeAttractivity [
-	"Answer how much the features on my edges make me attractive to dispersing boars: the most attractive one counts"
+{ #category : 'accessing' }
+BBPlot >> cover: aCover [
 
-	^ features
-		  inject: 0
-		  into: [ :maximum :each | maximum max: each attractivityRate ]
+	cover := aCover.
+	aCover plot: self
 ]
 
-{ #category : 'farming' }
+{ #category : 'arcs' }
+BBPlot >> createArc: aChar direction: aDirection [
+	"Create the arc of aChar ($R road, $H highway, $W river) on my edge in aDirection, between nodes at the two corners of the edge, and share it with my neighbour there. Do nothing at the edge of the landscape, or if the edge already has an arc of this type"
+
+	| arcClass neighbour corners arc |
+	arcClass := BBArc classForLetter: aChar.
+	neighbour := self neighbourPlotTowards: aDirection.
+	neighbour ifNil: [ ^ self ].
+	((neighbour arcs at: (self class oppositeOf: aDirection))
+		 includesKey: arcClass arcType) ifTrue: [ ^ self ].
+	corners := self class edgeCorners at: aDirection.
+	arc := cormasModel
+		       newEntity: arcClass
+		       from:
+		       (self nodeOfType: arcClass nodeType atPosition: corners first)
+		       to:
+		       (self nodeOfType: arcClass nodeType atPosition: corners last).
+	(arcs at: aDirection) at: arcClass arcType put: arc.
+	(neighbour arcs at: (self class oppositeOf: aDirection))
+		at: arcClass arcType
+		put: arc
+]
+
+{ #category : 'accessing' }
+BBPlot >> currentMainCover [
+
+	^ currentMainCover
+]
+
+{ #category : 'accessing' }
+BBPlot >> currentMainCover: aSymbol [
+
+	currentMainCover := aSymbol
+]
+
+{ #category : 'people' }
+BBPlot >> drivens [
+
+	^ self occupantsOfClass: BBDriven
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeN [
+
+	^ edgeN
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeN: aString [
+
+	edgeN := aString
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeNE [
+
+	^ edgeNE
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeNE: aString [
+
+	edgeNE := aString
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeNW [
+
+	^ edgeNW
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeNW: aString [
+
+	edgeNW := aString
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeS [
+
+	^ edgeS
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeS: aString [
+
+	edgeS := aString
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeSE [
+
+	^ edgeSE
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeSE: aString [
+
+	edgeSE := aString
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeSW [
+
+	^ edgeSW
+]
+
+{ #category : 'accessing' }
+BBPlot >> edgeSW: aString [
+
+	edgeSW := aString
+]
+
+{ #category : 'people' }
 BBPlot >> farmers [
 
 	^ self occupantsOfClass: BBFarmer
 ]
 
-{ #category : 'farming' }
-BBPlot >> farmlandBoars [
-	"Answer how many of my boars live in my farmland, in proportion to what farmland adds to my habitat quality"
-
-	| quality |
-	quality := self habitatQuality.
-	quality <= 0 ifTrue: [ ^ 0 ].
-	^ boars * (self habitatQualityOf: #Agri) / quality
-]
-
-{ #category : 'linear features' }
-BBPlot >> featuresTowards: aPlot [
-	"Answer the roads, highways and rivers on my edge with aPlot, in the order boars meet them"
-
-	^ (features select: [ :each | each plots includes: aPlot ])
-		  asSortedCollection: [ :a :b |
-		  a class crossingOrder <= b class crossingOrder ]
-]
-
-{ #category : 'food' }
+{ #category : 'people' }
 BBPlot >> feedingDensityScore [
-	"How much the population density leads residents to feed boars, between 0 and 1"
 
-	^ {
-		  (#urbanDense -> 1).
-		  (#urbanSemiDense -> 0.6).
-		  (#ruralLowToVeryLow -> 0.3) } asDictionary
-		  at: humanPopDensity
-		  ifAbsent: [ 0 ]
+	humanPopDensity = 'urbanDense' ifTrue: [ ^ 1 ].
+	humanPopDensity = 'urbanSemiDense' ifTrue: [ ^ 0.6 ].
+	humanPopDensity = 'ruralLowToVeryLow' ifTrue: [ ^ 0.3 ].
+	^ 0
 ]
 
-{ #category : 'food' }
+{ #category : 'accessing' }
 BBPlot >> feedingIntensity [
 
 	^ feedingIntensity
 ]
 
-{ #category : 'boars' }
-BBPlot >> grow [
-	"Theta-logistic growth. Overcrowded boars can die out, but never go below zero"
+{ #category : 'accessing' }
+BBPlot >> feedingIntensity: aNumber [
 
-	| capacity |
-	capacity := self carryingCapacity.
-	capacity <= 0 ifTrue: [ ^ self ].
-	boars := boars + (self growthRate * boars
-	          *
-	          (1
-	           -
-	           (boars / capacity raisedTo: self class densityDependence)))
-		         max: 0
+	feedingIntensity := aNumber
 ]
 
-{ #category : 'habitat' }
-BBPlot >> growthRate [
-	"Answer the yearly growth rate of my boars when they are few"
+{ #category : 'accessing' }
+BBPlot >> fenceIntensity [
 
-	^ self class referenceGrowthRate * self habitatPotential
+	^ fenceIntensity
 ]
 
-{ #category : 'habitat' }
-BBPlot >> habitatOfTypes: someTypes references: someReferences weights: someWeights [
-	"Answer the habitat value of some types of land cover. Each adds its fraction of my area, times its reference value, reduced by the lack of vegetation in urban fabric and raised by the food sources it offers"
+{ #category : 'accessing' }
+BBPlot >> fenceIntensity: aNumber [
 
-	| modifiers |
-	modifiers := self class modifiers.
-	^ someTypes sum: [ :type |
-			  (landCover fractionOf: type) * (someReferences at: type)
-			  * (self vegetationFactorOf: type)
-			  * ((modifiers at: type) inject: 1 into: [ :product :each |
-					   product
-					   * (1 + ((self perform: each) * (someWeights at: each))) ]) ]
+	fenceIntensity := aNumber
 ]
 
-{ #category : 'habitat' }
-BBPlot >> habitatPotential [
+{ #category : 'arcs' }
+BBPlot >> getNeighbourNode: aNodeClass atPosition: aPosition [
+	"A node of this class at my corner aPosition, on me or on one of the two neighbours that share this corner, or nil"
 
-	^ self
-		  habitatOfTypes: BBLandCover types
-		  references: self class growthRateReferences
-		  weights: self class growthRateWeights
+	| nodes |
+	nodes := (self nodes: aNodeClass atPosition: aPosition)
+		         asOrderedCollection.
+	(self class cornerNeighbours at: aPosition) do: [ :each |
+			(self neighbourPlotTowards: each key) ifNotNil: [ :neighbour |
+				nodes addAll: (neighbour nodes: aNodeClass atPosition: each value) ] ].
+	^ nodes ifEmpty: [ nil ] ifNotEmpty: [ nodes first ]
 ]
 
-{ #category : 'habitat' }
-BBPlot >> habitatPotentialOf: aType [
-	"Answer the share of my habitat potential that comes from one type of land cover"
+{ #category : 'accessing' }
+BBPlot >> grainFeedingIntensity [
 
-	^ self
-		  habitatOfTypes: { aType }
-		  references: self class growthRateReferences
-		  weights: self class growthRateWeights
+	^ grainFeedingIntensity
 ]
 
-{ #category : 'habitat' }
-BBPlot >> habitatQuality [
+{ #category : 'accessing' }
+BBPlot >> grainFeedingIntensity: aNumber [
 
-	^ self
-		  habitatOfTypes: BBLandCover types
-		  references: self class carryingCapacityReferences
-		  weights: self class carryingCapacityWeights
+	grainFeedingIntensity := aNumber
 ]
 
-{ #category : 'habitat' }
-BBPlot >> habitatQualityOf: aType [
-	"Answer the share of my habitat quality that comes from one type of land cover"
+{ #category : 'people' }
+BBPlot >> humanDensityScore [
 
-	^ self
-		  habitatOfTypes: { aType }
-		  references: self class carryingCapacityReferences
-		  weights: self class carryingCapacityWeights
+	humanPopDensity = 'urbanDense' ifTrue: [ ^ 1 ].
+	humanPopDensity = 'urbanSemiDense' ifTrue: [ ^ 0.8 ].
+	humanPopDensity = 'ruralLowToVeryLow' ifTrue: [ ^ 0.5 ].
+	^ 0
 ]
 
-{ #category : 'dispersal' }
-BBPlot >> huntingDispersers [
-	"Answer how many boars the hunts, stands and traps on me scare away"
+{ #category : 'accessing' }
+BBPlot >> humanPopDensity [
 
-	^ boars * (self regulations
-		   inject: 0
-		   into: [ :sum :each | sum + each dispersionPressure ]) min: boars
+	^ humanPopDensity
+]
+
+{ #category : 'accessing' }
+BBPlot >> humanPopDensity: aString [
+
+	humanPopDensity := aString
 ]
 
 { #category : 'accessing' }
 BBPlot >> huntingUnit [
 
-	^ self getAggregateType: BBHuntingUnit
+	^ huntingUnit
+]
+
+{ #category : 'accessing' }
+BBPlot >> huntingUnit: aHuntingUnit [
+
+	huntingUnit := aHuntingUnit
 ]
 
 { #category : 'accessing' }
@@ -800,327 +677,329 @@ BBPlot >> huntingUnitName [
 	^ huntingUnitName
 ]
 
+{ #category : 'accessing' }
+BBPlot >> huntingUnitName: aString [
+
+	huntingUnitName := aString
+]
+
+{ #category : 'accessing' }
+BBPlot >> initFeedingIntensity [
+
+	^ initFeedingIntensity
+]
+
+{ #category : 'accessing' }
+BBPlot >> initFeedingIntensity: aNumber [
+
+	initFeedingIntensity := aNumber
+]
+
+{ #category : 'accessing' }
+BBPlot >> initWasteAccessibility [
+
+	^ initWasteAccessibility
+]
+
+{ #category : 'accessing' }
+BBPlot >> initWasteAccessibility: aNumber [
+
+	initWasteAccessibility := aNumber
+]
+
+{ #category : 'people' }
+BBPlot >> initialFeedingIntensity [
+	"The feeding of boars by residents before any policy, from my population density and the coexistence of my association"
+
+	| coexistenceScore |
+	coexistenceScore := self association
+		                    ifNil: [ 0 ]
+		                    ifNotNil: [ :asso |
+		                    asso feedingCoexistenceScore ].
+	^ self class feedingDensityPredictor * self feedingDensityScore
+	  + (self class feedingCoexistencePredictor * coexistenceScore) min:
+		  1
+]
+
+{ #category : 'people' }
+BBPlot >> initialWasteAccessibility [
+	"The access of boars to household waste before any policy, from my population density and living standard"
+
+	^ self class wasteDensityPredictor * self humanDensityScore
+	  +
+	  (self class wasteLivingStandardPredictor * self livingStandardScore)
+		  min: 1
+]
+
 { #category : 'initialization' }
 BBPlot >> initialize [
 
 	super initialize.
-	boars := 0.
-	arrivingBoars := 0.
-	leavingBoars := 0.
-	features := OrderedCollection new
+	natura := true.
+	grainFeedingIntensity := 0.
+	fenceIntensity := 0.
+	wasteAccessibility := 0.
+	initWasteAccessibility := 0.
+	feedingIntensity := 0.
+	initFeedingIntensity := 0.
+	nbDDTMInterventionCity := 0.
+	isRemoved := false.
+	self initializeArcs
 ]
 
 { #category : 'initialization' }
-BBPlot >> initializeBoars [
-	"Boars of 1990 live only in forest and open land, away from towns"
+BBPlot >> initializeArcs [
 
-	(self isUrban or: [
-		 self neighbourhood anySatisfy: [ :each | each isUrban ] ]) ifTrue: [
-		^ boars := 0 ].
-	boars := self class referenceCarryingCapacity
-	         * (self class initialDensities keys sum: [ :type |
-				          (landCover fractionOf: type)
-				          * (self class carryingCapacityReferences at: type)
-				          * (self class initialDensities at: type) ])
+	arcs := Dictionary new.
+	self class directions do: [ :each |
+		arcs at: each put: Dictionary new ]
 ]
 
-{ #category : 'initialization' }
-BBPlot >> initializeFromRow: aRow [
-
-	cityName := aRow at: 'cityTerritory'.
-	administrativeName := aRow at: 'administrativeTerritory'.
-	huntingUnitName := aRow at: 'huntingUnit'.
-	humanPopDensity := (aRow at: 'humanPopDensity') asSymbol.
-	livingStandard := (aRow at: 'livingStandard') asSymbol.
-	initialWasteAccessibility := wasteAccessibility := self class
-		                                                   wasteDensityWeight
-	                                                   *
-	                                                   self
-		                                                   wasteDensityScore
-	                                                   +
-	                                                   (self class
-		                                                    wasteLivingStandardWeight
-	                                                    *
-	                                                    self
-		                                                    livingStandardScore)
-		                                                   min: 1.
-	initialFeedingIntensity := feedingIntensity := self class
-		                                               feedingDensityWeight
-	                                               *
-	                                               self
-		                                               feedingDensityScore
-		                                               min: 1
-]
-
-{ #category : 'hunting' }
+{ #category : 'testing' }
 BBPlot >> isHuntable [
+	"Suitable for hunting, and my city allows hunting"
 
-	^ self isSuitableForHunting and: [ self city isHuntingAllowed ]
+	^ self isSuitableForHunting and: [
+		  cityTerritory manager huntingAllowed ]
 ]
 
-{ #category : 'hunting' }
+{ #category : 'accessing' }
+BBPlot >> isRemoved [
+
+	^ isRemoved
+]
+
+{ #category : 'accessing' }
+BBPlot >> isRemoved: aBoolean [
+
+	isRemoved := aBoolean
+]
+
+{ #category : 'testing' }
+BBPlot >> isSuitableForBoar [
+
+	^ cover carryingCapacity > 0
+]
+
+{ #category : 'testing' }
 BBPlot >> isSuitableForHunting [
-	"Answer whether hunters can hunt on me: there must be boars to hunt, and not too many buildings"
+	"Boars can live on me, and less than half of me is built"
 
-	^ self carryingCapacity > 0 and: [ self urbanFraction < 0.5 ]
+	^ self isSuitableForBoar and: [ self urbanRate < 0.5 ]
 ]
 
-{ #category : 'boars' }
-BBPlot >> isUrban [
-	"Answer whether my main land cover is built up"
+{ #category : 'aspects' }
+BBPlot >> isTown [
+	"More than 30 % of me is town or industrial zone"
 
-	^ #( #City #IndusZone ) includes: landCover mainCover
-]
-
-{ #category : 'linear features' }
-BBPlot >> killBoarsBesideRoads [
-	"Each road kills some of my boars, if it is mine: a road belongs to the plot with the lower id of the two it lies between"
-
-	features do: [ :each |
-		each plots first == self ifTrue: [ each killResidentsOf: self ] ]
+	^ self urbanRate > 0.3
 ]
 
 { #category : 'accessing' }
-BBPlot >> landCover [
+BBPlot >> livingStandard [
 
-	^ landCover
+	^ livingStandard
 ]
 
 { #category : 'accessing' }
-BBPlot >> landCover: aLandCover [
+BBPlot >> livingStandard: aString [
 
-	landCover := aLandCover
+	livingStandard := aString
 ]
 
-{ #category : 'town' }
-BBPlot >> limitFeedingBy: aPolicy [
-	"Reduce the feeding of boars by residents by the share aPolicy, from what it was before any policy"
-
-	feedingIntensity := initialFeedingIntensity * (1 - aPolicy)
-]
-
-{ #category : 'town' }
-BBPlot >> limitWasteBy: aPolicy [
-	"Reduce access to household waste by the share aPolicy, from what it was before any policy"
-
-	wasteAccessibility := initialWasteAccessibility * (1 - aPolicy)
-]
-
-{ #category : 'food' }
+{ #category : 'people' }
 BBPlot >> livingStandardScore [
-	"How much the living standard leaves waste accessible to boars, between 0 and 1: the poorer, the more"
 
-	^ {
-		  (#veryLow -> 1).
-		  (#low -> 0.8).
-		  (#medium -> 0.6).
-		  (#high -> 0.4).
-		  (#veryHigh -> 0.2) } asDictionary
-		  at: livingStandard
-		  ifAbsent: [ 0 ]
-]
-
-{ #category : 'hunting' }
-BBPlot >> loseBoarsKilledBy: someRegulations [
-
-	boars := boars - (someRegulations
-		          inject: 0
-		          into: [ :sum :each | sum + each boarsKilled ]) max: 0
-]
-
-{ #category : 'farming' }
-BBPlot >> maximumFarmlandBoars [
-	"Answer how many boars my farmland can hold. As in the original model, it divides by my habitat potential rather than my habitat quality"
-
-	| potential |
-	potential := self habitatPotential.
-	potential <= 0 ifTrue: [ ^ 0 ].
-	^ self carryingCapacity * (self habitatQualityOf: #Agri) / potential
-]
-
-{ #category : 'dispersal' }
-BBPlot >> meanVacancyOfNeighbours [
-	"Answer how empty my neighbours are on average, from 0 when they are full to 1 when they are empty"
-
-	| neighbours |
-	neighbours := self neighbourhood.
-	neighbours isEmpty ifTrue: [ ^ 0 ].
-	^ (neighbours sum: [ :each | 1 - each saturation ]) / neighbours size
-]
-
-{ #category : 'town' }
-BBPlot >> projectedUrbanBoars [
-	"Answer how many boars my town will have next year, if they grow as they do now. Unlike growth, the projection can go below zero, as in the original model"
-
-	| capacity nextYear |
-	capacity := self carryingCapacity.
-	nextYear := capacity <= 0
-		            ifTrue: [ boars ]
-		            ifFalse: [
-				            boars + (self growthRate * boars
-				             *
-				             (1
-				              -
-				              (boars / capacity raisedTo:
-					               self class densityDependence))) ].
-	^ self urbanShareOf: nextYear
-]
-
-{ #category : 'town' }
-BBPlot >> projectedUrbanBoarsAfter: aChangeBlock [
-	"Answer the projected urban boars if aChangeBlock changed my food or my urban vegetation. I am left as I was"
-
-	| waste feeding trees grass |
-	waste := wasteAccessibility.
-	feeding := feedingIntensity.
-	trees := landCover urbanTrees.
-	grass := landCover urbanGrass.
-	^ [
-		  aChangeBlock value: self.
-		  self projectedUrbanBoars ] ensure: [
-			  wasteAccessibility := waste.
-			  feedingIntensity := feeding.
-			  landCover urbanTrees: trees grass: grass ]
-]
-
-{ #category : 'dispersal' }
-BBPlot >> receiveDispersers: aNumber [
-
-	arrivingBoars := arrivingBoars + aNumber
-]
-
-{ #category : 'hunting' }
-BBPlot >> regulations [
-	"Answer the hunts, stands and traps on me"
-
-	^ self occupantsOfClass: BBRegulation
-]
-
-{ #category : 'dispersal' }
-BBPlot >> resetDispersal [
-
-	arrivingBoars := 0.
-	leavingBoars := 0
+	livingStandard = 'veryLow' ifTrue: [ ^ 1 ].
+	livingStandard = 'low' ifTrue: [ ^ 0.8 ].
+	livingStandard = 'medium' ifTrue: [ ^ 0.6 ].
+	livingStandard = 'high' ifTrue: [ ^ 0.4 ].
+	livingStandard = 'veryHigh' ifTrue: [ ^ 0.2 ].
+	^ 0
 ]
 
 { #category : 'boars' }
-BBPlot >> saturation [
-	"Answer how full I am, from 0 when I have no boars to 1 when I hold as many as I can. A plot with no habitat counts as full"
+BBPlot >> maxRiverAttractivity [
 
-	| capacity |
-	capacity := self carryingCapacity.
-	capacity <= 0 ifTrue: [ ^ 1 ].
-	^ boars / capacity min: 1 max: 0
+	^ arcs inject: 0 into: [ :max :arcsByDir |
+			  (arcsByDir at: #River ifAbsent: [ nil ])
+				  ifNil: [ max ]
+				  ifNotNil: [ :river | max max: river attractivityRate ] ]
 ]
 
-{ #category : 'dispersal' }
-BBPlot >> sendDispersers: aNumber [
-	"Share aNumber of my boars among my neighbours that have a habitat and are not more crowded than me, in proportion to their attractivity. They stay if there is no such neighbour. Roads, highways and rivers on the way stop or kill some of them, and the stopped ones leave through the edges that stopped nobody. If every edge stopped some, the stopped boars are lost, as in the original model. The neighbours are taken in the order of my neighbourhood, so that the same seed gives the same numbers"
+{ #category : 'accessing' }
+BBPlot >> natura [
 
-	| welcoming totalAttractivity crossing stopped escapes |
-	aNumber > 0 ifFalse: [ ^ self ].
-	welcoming := self neighbourhood select: [ :each |
-		             each carryingCapacity > 0 and: [
-			             each saturation <= self saturation ] ].
-	totalAttractivity := welcoming
-		                     inject: 0
-		                     into: [ :sum :each | sum + each attractivity ].
-	totalAttractivity > 0 ifFalse: [ ^ self ].
-	crossing := OrderedDictionary new.
-	stopped := OrderedDictionary new.
-	welcoming do: [ :each |
-			| boarsOnTheWay stoppedOnTheWay |
-			boarsOnTheWay := each attractivity / totalAttractivity * aNumber.
-			stoppedOnTheWay := 0.
-			(self featuresTowards: each) do: [ :feature |
-					stoppedOnTheWay := stoppedOnTheWay
-					                   + (feature stopped: boarsOnTheWay).
-					boarsOnTheWay := feature cross: boarsOnTheWay ].
-			crossing at: each put: boarsOnTheWay.
-			stopped at: each put: stoppedOnTheWay ].
-	escapes := welcoming select: [ :each | (stopped at: each) = 0 ].
-	escapes do: [ :each |
-			crossing
-				at: each
-				put: (crossing at: each) + (stopped sum / escapes size) ].
-	crossing keysAndValuesDo: [ :neighbour :boarsArriving |
-		neighbour receiveDispersers: boarsArriving ].
-	leavingBoars := leavingBoars + aNumber
+	^ natura
 ]
 
-{ #category : 'dispersal' }
-BBPlot >> settleDispersers [
+{ #category : 'accessing' }
+BBPlot >> natura: aBoolean [
 
-	boars := boars - leavingBoars + arrivingBoars max: 0
+	natura := aBoolean
+]
+
+{ #category : 'accessing' }
+BBPlot >> nbDDTMInterventionCity [
+
+	^ nbDDTMInterventionCity
+]
+
+{ #category : 'accessing' }
+BBPlot >> nbDDTMInterventionCity: anInteger [
+
+	nbDDTMInterventionCity := anInteger
+]
+
+{ #category : 'people' }
+BBPlot >> neighborhoodAsso [
+
+	^ self occupantsOfClass: BBNeighborhoodAsso
+]
+
+{ #category : 'environment - sensing - space' }
+BBPlot >> neighbourPlotTowards: aDirection [
+	"My neighbour across my edge in aDirection, or nil at the edge of the landscape"
+
+	| neighbour |
+	(self hasNeighbourTowards: aDirection) ifFalse: [ ^ nil ].
+	neighbour := self neighbourTowards: aDirection.
+	^ neighbour isRemoved
+		  ifTrue: [ nil ]
+		  ifFalse: [ neighbour ]
+]
+
+{ #category : 'environment - sensing - space' }
+BBPlot >> neighbours [
+	"My neighbouring plots of the landscape, from the north clockwise"
+
+	^ self class directions
+		  collect: [ :each | self neighbourPlotTowards: each ]
+		  thenReject: [ :each | each isNil ]
+]
+
+{ #category : 'arcs' }
+BBPlot >> nodeOfType: aNodeClass atPosition: aPosition [
+	"The node of this class at one of my corners: mine, or that of a neighbour that shares the corner, or else a new one on me"
+
+	^ (self getNeighbourNode: aNodeClass atPosition: aPosition) ifNil: [
+			  (cormasModel newEntity: aNodeClass locatedAt: self)
+				  position: aPosition;
+				  yourself ]
+]
+
+{ #category : 'arcs' }
+BBPlot >> nodes: aNodeClass atPosition: aPosition [
+
+	^ (self occupantsOfClass: aNodeClass) select: [ :each |
+		  each position = aPosition ]
+]
+
+{ #category : 'accessing' }
+BBPlot >> placeName [
+
+	^ placeName
+]
+
+{ #category : 'accessing' }
+BBPlot >> placeName: aString [
+
+	placeName := aString
+]
+
+{ #category : 'accessing' }
+BBPlot >> popBoar [
+
+	^ popBoar
+]
+
+{ #category : 'accessing' }
+BBPlot >> popBoar: aPopBoar [
+
+	popBoar := aPopBoar
 ]
 
 { #category : 'boars' }
-BBPlot >> urbanBoars [
-	"Answer the boars of my city part. As in the original model, divide by my habitat potential, where associations divide by my habitat quality"
+BBPlot >> popBoarSize [
 
-	| potential |
-	potential := self habitatPotential.
-	potential > 0 ifFalse: [ ^ 0 ].
-	^ self boars * (self habitatQualityOf: #City) / potential
+	^ popBoar boars
 ]
 
-{ #category : 'hunting' }
-BBPlot >> urbanFraction [
+{ #category : 'people' }
+BBPlot >> recommendedAdministrativeInterventionClass [
+	"The intervention of the State services on me: a driven hunt if I can be hunted, else a trap in dense towns and a stand elsewhere"
 
-	^ (landCover fractionOf: #City) + (landCover fractionOf: #IndusZone)
+	self isSuitableForHunting ifTrue: [ ^ BBDriven ].
+	^ self urbanRate > 0.8
+		  ifTrue: [ BBTrapping ]
+		  ifFalse: [ BBStand ]
 ]
 
-{ #category : 'town' }
-BBPlot >> urbanSaturation [
-	"Answer how full of boars my town is, compared with how many it could hold. It is 0 when my town holds none"
+{ #category : 'aspects' }
+BBPlot >> redShade: aValue [
 
-	| maximum |
-	maximum := self urbanShareOf: self carryingCapacity.
-	maximum <= 0 ifTrue: [ ^ 0 ].
-	^ (self urbanShareOf: boars) / maximum
+	^ self
+		  shade: aValue
+		  red: 0.3
+		  green: 0.7
+		  blue: 0.7
 ]
 
-{ #category : 'town' }
-BBPlot >> urbanShareOf: aNumberOfBoars [
-	"Answer how many of aNumberOfBoars on me would be in my town, in proportion to what the city adds to my habitat quality, and fewer in a good acorn year"
+{ #category : 'people' }
+BBPlot >> setFenceIntensity [
+	"The mean protection of my farmers. Nothing sends it, as in V4, so fenceIntensity stays 0"
 
-	| quality |
-	quality := self habitatQuality.
-	quality <= 0 ifTrue: [ ^ 0 ].
-	^ aNumberOfBoars * (self habitatQualityOf: #City) / quality
-	  * self urbanUseFactor
+	| farmers |
+	farmers := self farmers.
+	fenceIntensity := farmers isEmpty
+		                  ifTrue: [ 0 ]
+		                  ifFalse: [
+			                  (farmers
+				                   inject: 0
+				                   into: [ :sum :f | sum + f fence ])
+			                  / farmers size ]
 ]
 
-{ #category : 'town' }
-BBPlot >> urbanUseFactor [
-	"Answer how much boars use towns this year: less when there are many acorns in the woods"
+{ #category : 'aspects' }
+BBPlot >> shade: aValue red: redWeight green: greenWeight blue: blueWeight [
+	"From white for 0 to a dark colour for 1, as in the views of V4"
 
-	^ 1
-	  - (self class acornUrbanReduction * self acornAvailability squared)
+	| v |
+	v := (aValue max: 0) min: 1.
+	^ Color
+		  r: 1 - (redWeight * v)
+		  g: 1 - (greenWeight * v)
+		  b: 1 - (blueWeight * v)
 ]
 
-{ #category : 'habitat' }
-BBPlot >> vegetationFactorOf: aType [
+{ #category : 'people' }
+BBPlot >> stands [
 
-	^ (#( #City #IndusZone ) includes: aType)
-		  ifTrue: [ landCover urbanVegetationScore ]
-		  ifFalse: [ 1 ]
+	^ self occupantsOfClass: BBStand
 ]
 
-{ #category : 'food' }
+{ #category : 'people' }
+BBPlot >> trappings [
+
+	^ self occupantsOfClass: BBTrapping
+]
+
+{ #category : 'testing' }
+BBPlot >> urbanRate [
+	"The share of towns and industrial zones"
+
+	^ (cover currentCover at: #City)
+	  + (cover currentCover at: #IndusZone)
+]
+
+{ #category : 'accessing' }
 BBPlot >> wasteAccessibility [
 
 	^ wasteAccessibility
 ]
 
-{ #category : 'food' }
-BBPlot >> wasteDensityScore [
-	"How much household waste the population density leaves for boars, between 0 and 1"
+{ #category : 'accessing' }
+BBPlot >> wasteAccessibility: aNumber [
 
-	^ {
-		  (#urbanDense -> 1).
-		  (#urbanSemiDense -> 0.8).
-		  (#ruralLowToVeryLow -> 0.5) } asDictionary
-		  at: humanPopDensity
-		  ifAbsent: [ 0 ]
+	wasteAccessibility := aNumber
 ]

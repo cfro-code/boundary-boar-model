@@ -1,115 +1,122 @@
 "
-I am a hunting unit, the territory of a local hunting group, named by its number in the plot table, or 'NA'. My `huntingGroup` hunts on me, and I record the `bags` of the driven hunts on my plots for the last ten years. My probes measure my `bag` of the year, its `meanBag` over the last ten years, my `drivenHunts` and the `huntersSatisfaction` of my group. See `BBTerritory`.
+I am a hunting unit: contiguous plots with the same hunting unit name, hunted by one local hunting group.
+
+## Responsibility:
+
+- Group the plots of a hunting unit, and answer those that can be hunted now.
+- Record the bag of driven hunts on my plots for the last ten years.
+- Answer my boars, my bag of the year and my number of driven hunts.
+
+## Collaborators:
+
+- `BBPlot`: my components.
+- `BBLocalHuntingGroup`: my manager.
+- `BBDriven`: the hunts on my plots, whose kills make my bag.
+
+## Public API and Key Messages
+
+- `potentialPlotsHunt`: my huntable plots.
+- `setTenYearsBagCount`, `tenYearsBagCount`, `meanTenYearsBagCount`.
+- Probes `popBoarSize`, `bagCount`, `nbDriven`.
+
+## Internal Representation
+
+- `tenYearsBagCount`: an OrderedCollection of at most ten yearly bags, the oldest first.
 "
 Class {
 	#name : 'BBHuntingUnit',
-	#superclass : 'BBTerritory',
+	#superclass : 'CMSpatialEntityAggregate',
 	#instVars : [
-		'huntingGroup',
-		'bags'
+		'manager',
+		'name',
+		'tenYearsBagCount'
 	],
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
 
 { #category : 'probes' }
-BBHuntingUnit >> bag [
-	"Answer the number of boars killed this year by the driven hunts on my plots"
+BBHuntingUnit >> bagCount [
+	"The boars killed this year by the driven hunts on my plots"
 
 	<probe>
-	^ self components sum: [ :plot |
-			  (plot occupantsOfClass: BBDrivenHunt)
-				  inject: 0
-				  into: [ :sum :each | sum + each boarsKilled ] ]
-]
-
-{ #category : 'accessing' }
-BBHuntingUnit >> bags [
-	"Answer the numbers of boars killed by driven hunts on my plots in the last years, at most ten, the latest last"
-
-	^ bags
-]
-
-{ #category : 'charts' }
-BBHuntingUnit >> chartBag [
-	"Is this year's bag as good as those of the last ten years?"
-
-	<chart>
-	^ CMChart new
-		  title: 'Bag';
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #bag;
-				   label: 'Bag of the year';
-				   yourself);
-		  add: (CMLineSeries new
-				   x: #currentTimeStep y: #meanBag;
-				   label: 'Mean bag of the last ten years';
-				   yourself);
-		  yTitle: 'Boars killed';
-		  yourself
-]
-
-{ #category : 'charts' }
-BBHuntingUnit >> chartHuntersSatisfaction [
-	"How satisfied are my hunters with their hunts?"
-
-	<chart>
-	^ CMChart new
-		  title: 'Satisfaction of hunters';
-		  lineX: #currentTimeStep y: #huntersSatisfaction;
-		  yFrom: 0 to: 1;
-		  hideLegend;
-		  yourself
-]
-
-{ #category : 'probes' }
-BBHuntingUnit >> drivenHunts [
-	"Answer the number of driven hunts on my plots"
-
-	<probe>
-	^ self components sum: [ :each |
-		  (each occupantsOfClass: BBDrivenHunt) size ]
-]
-
-{ #category : 'probes' }
-BBHuntingUnit >> huntersSatisfaction [
-
-	<probe>
-	^ huntingGroup satisfaction
-]
-
-{ #category : 'accessing' }
-BBHuntingUnit >> huntingGroup [
-	"Answer the local hunting group that hunts on me"
-
-	^ huntingGroup
-]
-
-{ #category : 'accessing' }
-BBHuntingUnit >> huntingGroup: aHuntingGroup [
-
-	huntingGroup := aHuntingGroup
+	^ self components inject: 0 into: [ :total :p |
+		  p drivens inject: total into: [ :sum :d | sum + d nbBoarsKilled ] ]
 ]
 
 { #category : 'initialization' }
 BBHuntingUnit >> initialize [
 
 	super initialize.
-	bags := OrderedCollection new
+	tenYearsBagCount := OrderedCollection new
 ]
 
-{ #category : 'probes' }
-BBHuntingUnit >> meanBag [
-	"Answer the mean of my bags over the last ten years, or 0 before the first hunts"
+{ #category : 'accessing' }
+BBHuntingUnit >> manager [
 
-	<probe>
-	bags isEmpty ifTrue: [ ^ 0 ].
-	^ (bags sum: [ :each | each ]) / bags size
+	^ manager
+]
+
+{ #category : 'accessing' }
+BBHuntingUnit >> manager: aLocalHuntingGroup [
+
+	manager := aLocalHuntingGroup
 ]
 
 { #category : 'hunting' }
-BBHuntingUnit >> recordBag [
+BBHuntingUnit >> meanTenYearsBagCount [
 
-	bags add: self bag.
-	bags size > 10 ifTrue: [ bags removeFirst ]
+	tenYearsBagCount isEmpty ifTrue: [ ^ 0 ].
+	^ (tenYearsBagCount inject: 0 into: [ :sum :each | sum + each ])
+	  / tenYearsBagCount size
+]
+
+{ #category : 'accessing' }
+BBHuntingUnit >> name [
+
+	^ name
+]
+
+{ #category : 'accessing' }
+BBHuntingUnit >> name: aString [
+
+	name := aString
+]
+
+{ #category : 'probes' }
+BBHuntingUnit >> nbDriven [
+
+	<probe>
+	^ self components
+		  inject: 0
+		  into: [ :total :p | total + p drivens size ]
+]
+
+{ #category : 'probes' }
+BBHuntingUnit >> popBoarSize [
+
+	<probe>
+	^ self components
+		  inject: 0
+		  into: [ :total :p | total + p popBoarSize ]
+]
+
+{ #category : 'hunting' }
+BBHuntingUnit >> potentialPlotsHunt [
+
+	^ self components select: [ :c | c isHuntable ]
+]
+
+{ #category : 'hunting' }
+BBHuntingUnit >> setTenYearsBagCount [
+	"Record the boars killed this year by the driven hunts on my plots, keeping ten years"
+
+	tenYearsBagCount size >= 10 ifTrue: [ tenYearsBagCount removeFirst ].
+	tenYearsBagCount addLast: self bagCount
+]
+
+{ #category : 'accessing' }
+BBHuntingUnit >> tenYearsBagCount [
+
+	^ tenYearsBagCount
 ]

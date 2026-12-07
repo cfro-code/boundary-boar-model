@@ -1,44 +1,37 @@
 "
-I am the State services of the department (DDTM). From 2019, cities ask me to intervene on town plots overrun by boars, and farmers who may not hunt ask me to intervene on their plot. I intervene a few times a year, a parameter of my class, for cities first.
+I am the State services (Direction départementale des territoires et de la mer). From 2019, cities ask me to intervene on the plots where residents perceive too many boars, and I intervene on the most saturated ones, as far as my capacity allows.
 
 ## Responsibility:
 
-- Collect the requests of the year from cities and farmers.
-- Intervene on the most overrun town plots first, then for the most damaged farmers, as many times as I can.
-- Choose my means from the landscape: a driven hunt where hunters can hunt, whether hunting is allowed or not, traps in dense town, a stand in between.
+- Collect the plots requested by cities during the year.
+- Intervene on the requested plots, the most saturated first, up to my capacity: a driven hunt where the plot can be hunted, otherwise a trap in dense towns and a stand elsewhere.
+- Mark the plots where I intervened and count my interventions on them.
 
 ## Collaborators:
 
-- `BBCity` and `BBFarmer` ask me to intervene.
-- `BBDrivenHunt`, `BBStand` and `BBTrapping`: my interventions, which last one year.
+- `BBCity`: adds plots to my `cityRequest`.
+- `BBNeighborhoodAsso`: its perceived saturation orders the requests.
+- `BBDriven`, `BBStand`, `BBTrapping`, `BBDDTMRegulation`: my interventions and their marks, which last one year.
 
 ## Public API and Key Messages
 
-- `requestInterventionOn: aPlot` and `requestInterventionFor: aFarmer` receive requests; `intervene` answers them.
-- `interveneOn: aPlot` intervenes once.
-- `interventionsOn: aPlot` answers how many times I intervened there.
-
-```
-model ddtm interveneOn: (model cellAt: 9 at: 12). ""a BBStand: 80 % of this plot of Montpellier is built up, not quite enough for traps""
-```
+- `cityRequest`, `organizeAdministrativeHunt`, `sendAdministrativeInterventionTo:for:`.
+- Class-side parameter `interventionCapacity` (5).
 
 ## Internal Representation
 
-- `cityRequests` and `farmerRequests` hold the requests of the year, forgotten once I intervened.
-- `interventionsForCities` and `interventionsForFarmers` count my interventions on each plot.
+- `cityRequest`: an OrderedCollection of plots, emptied at the start of each year.
 
 ### Implementation Points
 
-As the original model probably intended, my interventions kill boars and are removed at the start of the next year. The original created them without registering them in the model, so they killed nothing and piled up.
+I create my interventions through `cormasModel`, until entities can create entities without it.
 "
 Class {
 	#name : 'BBDDTM',
 	#superclass : 'CMAgent',
 	#instVars : [
-		'cityRequests',
-		'farmerRequests',
-		'interventionsForCities',
-		'interventionsForFarmers'
+		'interventionCapacity',
+		'cityRequest'
 	],
 	#classInstVars : [
 		'interventionCapacity'
@@ -49,9 +42,9 @@ Class {
 
 { #category : 'parameters' }
 BBDDTM class >> interventionCapacity [
-	"The number of interventions the DDTM can make each year"
+	"The number of interventions of the State services each year"
 
-	<parameterIntegerMin: 0 max: 100 default: 5>
+	<parameterIntegerMin: 0 max: 50 default: 5>
 	^ interventionCapacity
 ]
 
@@ -61,90 +54,65 @@ BBDDTM class >> interventionCapacity: anInteger [
 	interventionCapacity := anInteger
 ]
 
-{ #category : 'interventions' }
-BBDDTM >> boarsExposedToStandOn: aPlot [
-	"My stands shoot among all the boars of their plot"
+{ #category : 'accessing' }
+BBDDTM >> cityRequest [
 
-	^ aPlot boars
+	^ cityRequest
+]
+
+{ #category : 'accessing' }
+BBDDTM >> cityRequest: aCollection [
+
+	cityRequest := aCollection
 ]
 
 { #category : 'initialization' }
 BBDDTM >> initialize [
 
 	super initialize.
-	cityRequests := OrderedCollection new.
-	farmerRequests := OrderedCollection new.
-	interventionsForCities := Bag new.
-	interventionsForFarmers := Bag new
+	cityRequest := OrderedCollection new.
+	interventionCapacity := self class interventionCapacity
 ]
 
-{ #category : 'interventions' }
-BBDDTM >> intervene [
-	"Intervene as often as I can this year: first for cities, on the most overrun town plots, then for farmers, the most damaged first. Then forget the requests"
+{ #category : 'accessing' }
+BBDDTM >> interventionCapacity [
 
-	| forCities forFarmers |
-	forCities := (cityRequests sorted: [ :a :b |
-			              a associations first perceivedSaturation
-			              >= b associations first perceivedSaturation ])
-		             first:
-		             (self class interventionCapacity min: cityRequests size).
-	forCities do: [ :each |
-			self interveneOn: each.
-			interventionsForCities add: each ].
-	forFarmers := (farmerRequests sorted: [ :a :b | a damage >= b damage ])
-		              first:
-			              (self class interventionCapacity - forCities size
-				               min: farmerRequests size).
-	forFarmers do: [ :each |
-			self interveneOn: each cell.
-			interventionsForFarmers add: each cell ].
-	cityRequests := OrderedCollection new.
-	farmerRequests := OrderedCollection new
+	^ interventionCapacity
 ]
 
-{ #category : 'interventions' }
-BBDDTM >> interveneOn: aPlot [
-	"Organize a driven hunt where hunters can hunt, whether hunting is allowed or not, traps in dense town, and a stand in between"
+{ #category : 'accessing' }
+BBDDTM >> interventionCapacity: anInteger [
 
-	^ (self cormasModel
-		   newEntity: (self meansFor: aPlot)
-		   locatedAt: aPlot)
-		  organizer: self;
-		  yourself
+	interventionCapacity := anInteger
 ]
 
-{ #category : 'interventions' }
-BBDDTM >> interventionsOn: aPlot [
-	"Answer how many times I intervened on aPlot, for cities and for farmers"
+{ #category : 'control' }
+BBDDTM >> organizeAdministrativeHunt [
+	"Intervene on the requested plots, the most saturated first, until my capacity is used"
 
-	^ (interventionsForCities occurrencesOf: aPlot)
-	  + (interventionsForFarmers occurrencesOf: aPlot)
+	| remainingCapacity |
+	remainingCapacity := interventionCapacity.
+	(cityRequest sorted: [ :p1 :p2 |
+			 p1 neighborhoodAsso first perceivedSaturation
+			 >= p2 neighborhoodAsso first perceivedSaturation ]) do: [ :plot |
+			remainingCapacity = 0 ifTrue: [ ^ self ].
+			self
+				sendAdministrativeInterventionTo: plot
+				for: plot cityTerritory manager.
+			remainingCapacity := remainingCapacity - 1 ]
 ]
 
-{ #category : 'interventions' }
-BBDDTM >> keepsItsRegulations [
-	"My interventions last one year"
+{ #category : 'control' }
+BBDDTM >> sendAdministrativeInterventionTo: aPlot for: anOrganizer [
+	"Place on aPlot the intervention it calls for, which I organise and which kills this year, and mark the plot"
 
-	^ false
-]
-
-{ #category : 'interventions' }
-BBDDTM >> meansFor: aPlot [
-
-	aPlot isSuitableForHunting ifTrue: [ ^ BBDrivenHunt ].
-	aPlot urbanFraction > 0.8 ifTrue: [ ^ BBTrapping ].
-	^ BBStand
-]
-
-{ #category : 'interventions' }
-BBDDTM >> requestInterventionFor: aFarmer [
-
-	farmerRequests add: aFarmer
-]
-
-{ #category : 'interventions' }
-BBDDTM >> requestInterventionOn: aPlot [
-	"A city asks me to intervene on a town plot overrun by boars"
-
-	cityRequests add: aPlot
+	(cormasModel
+		 newEntity: aPlot recommendedAdministrativeInterventionClass
+		 locatedAt: aPlot)
+		initializeLethality;
+		initializeDispersionPressure;
+		organizer: self.
+	cormasModel newEntity: BBDDTMRegulation locatedAt: aPlot.
+	(anOrganizer isKindOf: BBCity) ifTrue: [
+		aPlot nbDDTMInterventionCity: aPlot nbDDTMInterventionCity + 1 ]
 ]

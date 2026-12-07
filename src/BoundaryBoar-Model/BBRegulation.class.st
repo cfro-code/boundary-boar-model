@@ -1,111 +1,109 @@
 "
-I am an action against boars on one plot: a driven hunt, a stand or a trap. I kill a share of the boars of my plot, my lethality, and scare away another share, my dispersion pressure.
+I am a regulation of boars on a plot: a driven hunt, a stand or a trap. I kill a share of the boars of my plot and scare others away.
 
 ## Responsibility:
 
-- Stand on the plot where I take place.
-- Kill my share of the boars of my plot, and remember how many.
-- Know who organized me.
+- Know who organised me: a local hunting group or the State services.
+- Know my lethality, the share of the boars of my plot I kill, and my dispersion pressure, the share I scare away.
+- Remember how many boars I killed this year.
 
 ## Collaborators:
 
-- `BBPlot`: my plot loses the boars I kill, and the boars I scare away leave it.
-- My organizer, a `BBHuntingGroup`, a `BBFarmer` or the `BBDDTM`, tells whether I last from year to year.
-- `BBModel` asks me to hunt every year.
+- `BBPlot`: my location.
+- `BBPopBoar`: loses the boars I kill and flees under my pressure.
+- `BBLocalHuntingGroup` and `BBDDTM`: my organizers.
 
 ## Public API and Key Messages
 
-- `hunt` computes the boars I kill, from the boars of my plot before anyone hunts. `BBModel>>huntBoars` then removes them from the plot.
-- `boarsKilled`, `lethality`, `dispersionPressure` and `organizer` answer what I am.
-- `lastsOneYear` answers whether I am removed at the start of next year: only the hunts of hunting groups stay.
-
-```
-hunt := aHuntingGroup organizeHuntOn: aPlot.
-hunt hunt.
-hunt boarsKilled. ""a tenth of the boars of aPlot""
-```
+- `killBoars`, `nbBoarsKilled`, `dispersionPressure`, `lethality`, `organizer`.
+- `initializeLethality` and `initializeDispersionPressure` take the class-side parameters of my subclass.
+- Subclasses: `BBDriven`, `BBStand`, `BBTrapping`.
 
 ## Internal Representation
 
-- `organizer` is the agent that organized me.
-- `boarsKilled` is the number of boars I killed in the last hunt, 0 before.
-
-### Implementation Points
-
-My subclasses give their lethality and dispersion pressure as parameters of their class.
+- `nbBoarsKilled`: a Float, 0 until I kill.
 "
 Class {
 	#name : 'BBRegulation',
 	#superclass : 'CMAgent',
 	#instVars : [
-		'organizer',
-		'boarsKilled'
+		'nbBoarsKilled',
+		'dispersionPressure',
+		'lethality',
+		'organizer'
+	],
+	#classInstVars : [
+		'lethality',
+		'dispersionPressure'
 	],
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
 
-{ #category : 'aspects' }
-BBRegulation >> aspectOrganizer: look [
-	"My default look, in one color for each kind of organizer: hunting groups, farmers and the State services"
+{ #category : 'accessing' }
+BBRegulation class >> dispersionPressure: aNumber [
 
-	<aspect>
-	self aspectDefault: look.
-	look colorGroupedBy: ((organizer isKindOf: BBFarmer)
-			 ifTrue: [ BBFarmer ]
-			 ifFalse: [ organizer class ])
+	dispersionPressure := aNumber
 ]
 
 { #category : 'accessing' }
-BBRegulation >> boarsKilled [
-	"Answer the number of boars I killed in the last hunt"
+BBRegulation class >> lethality: aNumber [
 
-	^ boarsKilled
-]
-
-{ #category : 'accessing' }
-BBRegulation >> boarsKilled: aNumber [
-
-	boarsKilled := aNumber
+	lethality := aNumber
 ]
 
 { #category : 'accessing' }
 BBRegulation >> dispersionPressure [
-	"Answer the share of the boars of my plot that I scare away"
 
-	^ self class dispersionPressure
-]
-
-{ #category : 'hunting' }
-BBRegulation >> hunt [
-	"Kill my share of the boars of my plot. My plot loses them once every regulation of my kind has hunted"
-
-	boarsKilled := self cell boars * self lethality
+	^ dispersionPressure
 ]
 
 { #category : 'initialization' }
 BBRegulation >> initialize [
 
 	super initialize.
-	boarsKilled := 0
+	nbBoarsKilled := 0
 ]
 
-{ #category : 'hunting' }
-BBRegulation >> lastsOneYear [
+{ #category : 'initialization' }
+BBRegulation >> initializeDispersionPressure [
 
-	^ organizer keepsItsRegulations not
+	dispersionPressure := self class dispersionPressure
+]
+
+{ #category : 'initialization' }
+BBRegulation >> initializeLethality [
+
+	lethality := self class lethality
+]
+
+{ #category : 'control' }
+BBRegulation >> killBoars [
+	"Kill my lethality of the boars of my plot"
+
+	nbBoarsKilled := self cell popBoarSize * lethality
 ]
 
 { #category : 'accessing' }
 BBRegulation >> lethality [
-	"Answer the share of the boars of my plot that I kill"
 
-	^ self class lethality
+	^ lethality
+]
+
+{ #category : 'accessing' }
+BBRegulation >> nbBoarsKilled [
+
+	^ nbBoarsKilled
+]
+
+{ #category : 'accessing' }
+BBRegulation >> nbBoarsKilled: aNumber [
+
+	nbBoarsKilled := aNumber
 ]
 
 { #category : 'accessing' }
 BBRegulation >> organizer [
-	"Answer who organized me, such as a hunting group"
 
 	^ organizer
 ]

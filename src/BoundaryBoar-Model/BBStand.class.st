@@ -1,13 +1,25 @@
 "
-I am a stand (affût) that a farmer sets up on their plot for one year, when boars threaten their crop heavily. I kill 40 % of the boars in the farmland of my farmer, and scare away 10 % of the boars of my plot, both parameters of my class. See `BBRegulation`.
+I am a stand (affût) set by the State services on a plot that cannot be hunted, for one year.
+
+## Responsibility:
+
+- Kill a share of the boars of my plot.
+- Scare a small share away.
+- Disappear at the start of the next year.
+
+## Collaborators:
+
+- `BBDDTM`: creates me.
+- `BBPopBoar`: loses the boars I kill.
+
+## Public API and Key Messages
+
+- `killBoars`.
+- Class-side parameters `lethality` (0.4) and `dispersionPressure` (0.1).
 "
 Class {
 	#name : 'BBStand',
 	#superclass : 'BBRegulation',
-	#classInstVars : [
-		'lethality',
-		'dispersionPressure'
-	],
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
@@ -21,39 +33,18 @@ BBStand class >> dispersionPressure [
 ]
 
 { #category : 'parameters' }
-BBStand class >> dispersionPressure: aNumber [
-
-	dispersionPressure := aNumber
-]
-
-{ #category : 'parameters' }
 BBStand class >> lethality [
-	"The share of the boars it can reach that a stand kills"
+	"The share of the boars of its plot that a stand kills"
 
 	<parameterFloatMin: 0 max: 1 default: 0.4>
 	^ lethality
 ]
 
-{ #category : 'parameters' }
-BBStand class >> lethality: aNumber [
+{ #category : 'control' }
+BBStand >> killBoars [
+	"Kill my lethality of the boars of my plot, at most all of them"
 
-	lethality := aNumber
-]
-
-{ #category : 'aspects' }
-BBStand >> aspectDefault: look [
-
-	<aspect>
-	look
-		color: Color blue;
-		shape: #diamond;
-		size: 0.3
-]
-
-{ #category : 'hunting' }
-BBStand >> hunt [
-	"Kill my share of the boars my organizer exposes to me, at most all the boars of my plot"
-
-	boarsKilled := (organizer boarsExposedToStandOn: self cell)
-	               * self lethality min: self cell boars
+	self cell popBoarSize <= 0 ifTrue: [ ^ self ].
+	nbBoarsKilled := self cell popBoarSize * lethality min:
+		                 self cell popBoarSize
 ]
