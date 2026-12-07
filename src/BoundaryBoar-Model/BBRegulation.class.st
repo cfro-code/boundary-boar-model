@@ -52,6 +52,15 @@ BBRegulation class >> lethality: aNumber [
 	lethality := aNumber
 ]
 
+{ #category : 'aspects' }
+BBRegulation >> aspectOrganizer: look [
+	"My default look, in one colour for each kind of organizer: hunting groups and the State services"
+
+	<aspect>
+	self aspectDefault: look.
+	look colorGroupedBy: organizer class
+]
+
 { #category : 'accessing' }
 BBRegulation >> dispersionPressure [
 

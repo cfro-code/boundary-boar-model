@@ -40,6 +40,16 @@ BBStand class >> lethality [
 	^ lethality
 ]
 
+{ #category : 'aspects' }
+BBStand >> aspectDefault: look [
+
+	<aspect>
+	look
+		color: Color blue;
+		shape: #diamond;
+		size: 0.3
+]
+
 { #category : 'control' }
 BBStand >> killBoars [
 	"Kill my lethality of the boars of my plot, at most all of them"

@@ -21,3 +21,9 @@ Class {
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
+
+{ #category : 'aspects' }
+BBGrain class >> cropColor [
+
+	^ Color fromHexString: 'D4A017'
+]

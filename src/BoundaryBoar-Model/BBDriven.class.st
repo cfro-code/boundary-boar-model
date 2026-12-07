@@ -40,3 +40,22 @@ BBDriven class >> lethality [
 	<parameterFloatMin: 0 max: 1 default: 0.1>
 	^ lethality
 ]
+
+{ #category : 'aspects' }
+BBDriven >> aspectBag: look [
+	"Larger the more boars I killed this year"
+
+	<aspect>
+	self aspectDefault: look.
+	look sizeForValue: nbBoarsKilled from: 0 to: 3
+]
+
+{ #category : 'aspects' }
+BBDriven >> aspectDefault: look [
+
+	<aspect>
+	look
+		color: Color orange;
+		shape: #triangle;
+		size: 0.4
+]

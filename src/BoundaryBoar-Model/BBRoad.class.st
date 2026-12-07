@@ -87,6 +87,30 @@ BBRoad class >> permeability [
 	^ permeability
 ]
 
+{ #category : 'aspects' }
+BBRoad >> aspectCollision: look [
+	"The boars killed by cars on me this year, from grey for none to red for one or more"
+
+	<aspect>
+	self aspectDefault: look.
+	look
+		colorBetween: Color lightGray
+		and: Color red
+		forValue: collision
+		from: 0
+		to: 1
+]
+
+{ #category : 'aspects' }
+BBRoad >> aspectDefault: look [
+
+	<aspect>
+	super aspectDefault: look.
+	look
+		color: (Color fromHexString: '5E5E5E');
+		thickness: 0.06
+]
+
 { #category : 'accessing' }
 BBRoad >> collision [
 

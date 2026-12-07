@@ -68,6 +68,16 @@ BBRiver class >> permeability [
 	^ permeability
 ]
 
+{ #category : 'aspects' }
+BBRiver >> aspectDefault: look [
+
+	<aspect>
+	super aspectDefault: look.
+	look
+		color: (Color fromHexString: '1F77FF');
+		thickness: 0.09
+]
+
 { #category : 'as yet unclassified' }
 BBRiver >> attractivityRate [
 

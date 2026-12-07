@@ -37,6 +37,23 @@ Class {
 	#package : 'BoundaryBoar-Model'
 }
 
+{ #category : 'aspects' }
+BBFarmer class >> cropColor [
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'aspects' }
+BBFarmer >> aspectDefault: look [
+	"A small square in the colour of my crop"
+
+	<aspect>
+	look
+		color: self class cropColor;
+		shape: #square;
+		size: 0.25
+]
+
 { #category : 'accessing' }
 BBFarmer >> fence [
 

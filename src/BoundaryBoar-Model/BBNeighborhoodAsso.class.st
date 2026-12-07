@@ -98,6 +98,21 @@ BBNeighborhoodAsso class >> preferedDensityByProfil [
 	^ preferedDensityByProfil
 ]
 
+{ #category : 'aspects' }
+BBNeighborhoodAsso >> aspectDefault: look [
+	"A circle, from red when my residents are not satisfied at all to green when they are fully satisfied"
+
+	<aspect>
+	look
+		colorBetween: Color red
+		and: Color green
+		forValue: satisfaction
+		from: 0
+		to: 1;
+		shape: #circle;
+		size: 0.3
+]
+
 { #category : 'accessing' }
 BBNeighborhoodAsso >> feedingCoexistenceScore [
 	"How much my residents feed boars: only those of the coexistence profile do"

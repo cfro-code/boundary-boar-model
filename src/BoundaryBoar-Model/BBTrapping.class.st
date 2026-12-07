@@ -39,3 +39,13 @@ BBTrapping class >> lethality [
 	<parameterFloatMin: 0 max: 1 default: 0.7>
 	^ lethality
 ]
+
+{ #category : 'aspects' }
+BBTrapping >> aspectDefault: look [
+
+	<aspect>
+	look
+		color: Color black;
+		shape: #square;
+		size: 0.3
+]

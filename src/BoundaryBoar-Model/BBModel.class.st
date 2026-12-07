@@ -791,11 +791,11 @@ BBModel >> perspectiveHabitat [
 
 { #category : 'perspectives' }
 BBModel >> perspectiveHunting [
-	"The boars, with the driven hunts, stands and traps of the year"
+	"The boars, with the driven hunts, stands and traps of the year in the colour of their organizer"
 
 	<perspective>
 	^ (self perspectiveOnPlots: #aspectDPopBoar:)
-		  show: BBRegulation;
+		  show: BBRegulation as: #aspectOrganizer:;
 		  name: 'Hunting';
 		  yourself
 ]
@@ -825,9 +825,11 @@ BBModel >> perspectiveOnPlots: anAspectSelector [
 
 { #category : 'perspectives' }
 BBModel >> perspectiveTowns [
+	"The urban boars, with the satisfaction of each association"
 
 	<perspective>
 	^ (self perspectiveOnPlots: #aspectDPopBoarCity:)
+		  show: BBNeighborhoodAsso;
 		  name: 'Urban boars';
 		  yourself
 ]

@@ -21,3 +21,9 @@ Class {
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
+
+{ #category : 'aspects' }
+BBVegetable class >> cropColor [
+
+	^ Color fromHexString: '3A9D23'
+]

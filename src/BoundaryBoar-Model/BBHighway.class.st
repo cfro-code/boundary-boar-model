@@ -42,3 +42,13 @@ BBHighway class >> permeability [
 	<parameterFloatMin: 0 max: 1 default: 0>
 	^ permeability
 ]
+
+{ #category : 'aspects' }
+BBHighway >> aspectDefault: look [
+
+	<aspect>
+	super aspectDefault: look.
+	look
+		color: Color black;
+		thickness: 0.12
+]

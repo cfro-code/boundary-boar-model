@@ -21,3 +21,9 @@ Class {
 	#category : 'BoundaryBoar-Model',
 	#package : 'BoundaryBoar-Model'
 }
+
+{ #category : 'aspects' }
+BBWine class >> cropColor [
+
+	^ Color fromHexString: '7B2D8E'
+]

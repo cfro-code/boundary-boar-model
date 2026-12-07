@@ -20,7 +20,7 @@ The ODD of V4 is in `odd-ai/odd.md`. Section numbers below (§) refer to it.
 | `Regulation`, `Driven`, `Stand`, `Trapping`, `DDTMRegulation` | `BBRegulation`, `BBDriven`, `BBStand`, `BBTrapping`, `BBDDTMRegulation` | `CMAgent`, on a plot |
 | `CustomGrid` | not ported | |
 
-Methods keep her names, with a few exceptions listed below. Her views `povXXX` became the aspects `aspectXXX:` of `BBPlot`, grouped in perspectives of `BBModel`. Her probes kept their names and got the `<probe>` pragma.
+Methods keep her names, with a few exceptions listed below. Her views `povXXX` became the aspects `aspectXXX:` of `BBPlot`, grouped in perspectives of `BBModel`. They show the same quantities on the same scales, in the colours of the earlier Pharo port (V3) rather than those of VisualWorks. Her probes kept their names and got the `<probe>` pragma.
 
 ### How to run it
 
@@ -56,13 +56,14 @@ context := model simulationContext.
 - **Parameters.** Every scalar is a class-side `<parameter…>` of her class, under her name. The weight dictionaries of `Plot` became four parameters: `wasteDensityPredictor`, `wasteLivingStandardPredictor`, `feedingDensityPredictor`, `feedingCoexistencePredictor`. Lookup tables (`kRefByCover`, `rRefByCover`, modifier tables, `preferedDensityByProfil`, `policyCosts`) stay class-side dictionaries. Numbers written in methods stay there. `autonomousCityPolicy` is a Boolean parameter of `BBModel`.
 - **Order.** Agents always act in creation order (`askInOrder:`). Sorts keep the order of creation for ties.
 - **The edges of a plot** are crossed in the fixed order highway, road, river. V4 took them in the order of a hashed dictionary.
-- **The change of N** (`aspectEPopBoarSizeChange:`) uses a fixed scale from −5 to +5 boars, instead of the largest change of the year.
+- **The change of N** (`aspectEPopBoarSizeChange:`) uses a fixed scale from −5 (blue) through 0 (white) to +5 boars (red), instead of the largest change of the year.
+- **Colours.** Views use the colours of V3: land-cover colours, shades drawn with `colorShadeOf:forValue:from:to:` and `colorBetween:and:forValue:from:to:`, light grey where a view does not apply (a plot that is not a town, or where boars cannot live), and plots absent from the table are not drawn. Roads, highways and rivers have their own colour and thickness; driven hunts (orange triangles), stands (blue diamonds), traps (black squares), associations (circles from red to green with satisfaction) and farmers (squares in the colour of their crop) have the looks of V3.
 
 ### Left out
 
 - `fixAcorn` and `farmerProtection`: `fence` is always 0, as in V4 where nothing sets it. `setFenceIntensity` is ported but, as in V4, nothing sends it.
 - `CustomGrid`, the manual regulations (`drivenOrga`, `standOrga`, `standNo`, `trappingOrga`, `trappingNo`) and the `infoXXX` texts.
-- The broken probes and views (`povNNbDDTMInterventionFarmer`, and those listed in §8.7), and the views of other entities (`povHex`, `povBattue`, `povDriven`, `povOtherMethod`): agents use the default looks of Cormas, and nodes are invisible.
+- The broken probes and views (`povNNbDDTMInterventionFarmer`, and those listed in §8.7), and the views of other entities (`povHex`, `povBattue`, `povDriven`, `povOtherMethod`): these entities have the looks of V3 instead (see Colours above), and nodes are invisible.
 - The brush-cutting by hand of `applyCityPolicies`, which fails in V4.
 
 ### Changes that can change results
