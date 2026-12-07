@@ -78,6 +78,13 @@ BBArc >> arcType [
 	^ self class arcType
 ]
 
+{ #category : 'aspects' }
+BBArc >> aspectDefault: look [
+	<aspect>
+	super aspectDefault: look.
+	look hasArrowhead: false
+]
+
 { #category : 'initialization' }
 BBArc >> initializePermeability [
 
